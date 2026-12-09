@@ -19,6 +19,7 @@ android {
         main {
             manifest.srcFile 'AndroidManifest.xml'
             java.srcDirs = ['src']
+            res.srcDirs = ['res']
         }
     }
 
@@ -28,5 +29,23 @@ android {
     }
     kotlinOptions {
         jvmTarget = '17'
+    }
+}
+
+tasks.register('prepareIcon', Copy) {
+    from 'icon.png'
+    rename { 'ic_launcher.png' }
+    into 'res/mipmap-xxxhdpi'
+}
+
+tasks.register('prepareWidgetLogo', Copy) {
+    from 'icon.png'
+    rename { 'widget_logo.png' }
+    into 'res/drawable-nodpi'
+}
+
+tasks.configureEach { t ->
+    if (t.name == 'preBuild') {
+        t.dependsOn 'prepareIcon', 'prepareWidgetLogo'
     }
 }
