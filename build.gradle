@@ -32,20 +32,20 @@ android {
     }
 }
 
-tasks.register('prepareIcon', Copy) {
-    from 'icon.png'
-    rename { 'ic_launcher.png' }
-    into 'res/mipmap-xxxhdpi'
-}
-
-tasks.register('prepareWidgetLogo', Copy) {
-    from 'icon.png'
-    rename { 'widget_logo.png' }
-    into 'res/drawable-nodpi'
+tasks.register('prepareIcon') {
+    doLast {
+        def text = file('icon.txt').text.replaceAll('\\s', '')
+        def bytes = java.util.Base64.getDecoder().decode(text)
+        ['res/mipmap-xxxhdpi/ic_launcher.png', 'res/drawable-nodpi/widget_logo.png'].each { p ->
+            def f = file(p)
+            f.parentFile.mkdirs()
+            f.bytes = bytes
+        }
+    }
 }
 
 tasks.configureEach { t ->
     if (t.name == 'preBuild') {
-        t.dependsOn 'prepareIcon', 'prepareWidgetLogo'
+        t.dependsOn 'prepareIcon'
     }
 }
