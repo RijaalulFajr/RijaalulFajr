@@ -15,7 +15,7 @@ import android.webkit.WebViewClient
 class MainActivity : Activity() {
 
     // 0 = خود بخود ریفریش بند۔ 30 لکھیں تو ہر 30 سیکنڈ بعد ریفریش ہو گا۔
-    private val REFRESH_SECONDS = 0
+    private val REFRESH_SECONDS = 10
 
     private lateinit var webView: WebView
     private val handler = Handler(Looper.getMainLooper())
