@@ -2,13 +2,18 @@ package com.rijaalulfajr.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.webkit.GeolocationPermissions
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -22,13 +27,27 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var pausedAt = 0L
     private var permissionFlow = false
+    private var offlineMode = false
     private var pendingOrigin: String? = null
     private var pendingCallback: GeolocationPermissions.Callback? = null
+    private var connectivityManager: ConnectivityManager? = null
 
     private val refresher = object : Runnable {
         override fun run() {
             webView.reload()
             handler.postDelayed(this, REFRESH_SECONDS * 1000L)
+        }
+    }
+
+    private val netCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            runOnUiThread {
+                if (offlineMode) {
+                    offlineMode = false
+                    webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                    webView.reload()
+                }
+            }
         }
     }
 
@@ -44,7 +63,20 @@ class MainActivity : Activity() {
         s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         s.userAgentString = s.userAgentString.replace("; wv", "")
 
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: WebResourceError
+            ) {
+                if (request.isForMainFrame && !offlineMode) {
+                    offlineMode = true
+                    view.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                    view.loadUrl(request.url.toString())
+                }
+            }
+        }
+
         webView.webChromeClient = object : WebChromeClient() {
             override fun getDefaultVideoPoster(): Bitmap? {
                 return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
@@ -73,6 +105,15 @@ class MainActivity : Activity() {
         }
 
         setContentView(webView)
+
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            connectivityManager = cm
+            cm.registerDefaultNetworkCallback(netCallback)
+        } catch (e: Exception) {
+            // نیٹ ورک کی نگرانی نہ چل سکے تو بھی ایپ چلتی رہے
+        }
+
         webView.loadUrl("https://rijaalulfajr.github.io/Hisnul-almuslim/index-public.html")
     }
 
@@ -101,10 +142,20 @@ class MainActivity : Activity() {
         if (permissionFlow) {
             permissionFlow = false
         } else if (pausedAt > 0 && System.currentTimeMillis() - pausedAt > 10000) {
+            offlineMode = false
+            webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
             webView.reload()
         }
         if (REFRESH_SECONDS > 0) {
             handler.postDelayed(refresher, REFRESH_SECONDS * 1000L)
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try {
+            connectivityManager?.unregisterNetworkCallback(netCallback)
+        } catch (e: Exception) {
         }
     }
 
