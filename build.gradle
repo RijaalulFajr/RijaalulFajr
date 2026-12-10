@@ -32,16 +32,9 @@ android {
     }
 }
 
-tasks.register('prepareIcon') {
-    doLast {
-        def text = file('icon.txt').text.replaceAll('\\s', '')
-        def bytes = java.util.Base64.getDecoder().decode(text)
-['res/mipmap-xxxhdpi/ic_launcher.webp', 'res/drawable-nodpi/widget_logo.webp'].each { p ->
-            def f = file(p)
-            f.parentFile.mkdirs()
-            f.bytes = bytes
-        }
-    }
+tasks.register('prepareIcon', Exec) {
+    workingDir projectDir
+    commandLine "${System.getProperty('java.home')}/bin/java", 'LogoTool.java'
 }
 
 tasks.configureEach { t ->
