@@ -8,15 +8,8 @@
     <AnalogClock
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:dial="@drawable/clock_dial"
-        android:hand_hour="@drawable/clock_hour_hand"
-        android:hand_minute="@drawable/clock_minute_hand" />
-
-    <ImageView
-        android:layout_width="26dp"
-        android:layout_height="26dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="24dp"
-        android:src="@drawable/widget_logo" />
+        android:dial="@drawable/dial_face"
+        android:hand_hour="@drawable/hand_hour"
+        android:hand_minute="@drawable/hand_minute" />
 
 </FrameLayout>
