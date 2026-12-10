@@ -7,11 +7,21 @@ android {
     namespace 'com.rijaalulfajr.app'
     compileSdk 34
 
+    signingConfigs {
+        debug {
+            storeFile file('signing.p12')
+            storePassword 'android'
+            keyAlias 'key0'
+            keyPassword 'android'
+            storeType 'pkcs12'
+        }
+    }
+
     defaultConfig {
         applicationId "com.rijaalulfajr.app"
         minSdk 24
         targetSdk 34
-        versionCode 1
+        versionCode = Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
         versionName "1.0"
     }
 
@@ -37,8 +47,15 @@ tasks.register('prepareIcon', Exec) {
     commandLine "${System.getProperty('java.home')}/bin/java", 'LogoTool.java'
 }
 
+tasks.register('prepareSigning') {
+    doLast {
+        def text = file('signing.txt').text.replaceAll('\\s', '')
+        file('signing.p12').bytes = java.util.Base64.getDecoder().decode(text)
+    }
+}
+
 tasks.configureEach { t ->
     if (t.name == 'preBuild') {
-        t.dependsOn 'prepareIcon'
+        t.dependsOn 'prepareIcon', 'prepareSigning'
     }
 }
