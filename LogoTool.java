@@ -1,8 +1,13 @@
 import javax.imageio.ImageIO;
+import java.awt.BasicStroke;
+import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.nio.file.Files;
 import java.util.Arrays;
 
 public class LogoTool {
@@ -25,6 +30,68 @@ public class LogoTool {
         return fin;
     }
 
+    static BufferedImage circle(BufferedImage rgb) {
+        int size = rgb.getWidth();
+        BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                double dx = x + 0.5 - size / 2.0;
+                double dy = y + 0.5 - size / 2.0;
+                double d = Math.sqrt(dx * dx + dy * dy);
+                double al = Math.max(0.0, Math.min(1.0, size / 2.0 - d));
+                int alpha = (int) (al * 255);
+                out.setRGB(x, y, (alpha << 24) | (rgb.getRGB(x, y) & 0xFFFFFF));
+            }
+        }
+        return out;
+    }
+
+    static BufferedImage dial(BufferedImage crop) {
+        int s = 432;
+        double u = s / 100.0;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(new Color(0xEFEBDD));
+        g.fill(new Ellipse2D.Double(2 * u, 2 * u, 96 * u, 96 * u));
+        g.setColor(new Color(0x0F3D2E));
+        g.fill(new Ellipse2D.Double(6 * u, 6 * u, 88 * u, 88 * u));
+        g.setColor(new Color(0xF5C542));
+        g.setStroke(new BasicStroke((float) (2 * u), BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
+        for (int i = 0; i < 12; i++) {
+            double a = Math.toRadians(i * 30);
+            double r1 = (i % 3 == 0) ? 34 : 37;
+            double r2 = 41;
+            g.draw(new Line2D.Double(
+                50 * u + r1 * u * Math.sin(a), 50 * u - r1 * u * Math.cos(a),
+                50 * u + r2 * u * Math.sin(a), 50 * u - r2 * u * Math.cos(a)));
+        }
+        int d = (int) (20 * u);
+        BufferedImage logo = circle(scale(crop, d));
+        g.drawImage(logo, (int) (50 * u - d / 2.0), (int) (30 * u - d / 2.0), null);
+        g.dispose();
+        return img;
+    }
+
+    static BufferedImage hand(int color, double width, double y1, double y2) {
+        int s = 432;
+        double u = s / 100.0;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(new Color(color));
+        g.setStroke(new BasicStroke((float) (width * u), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.draw(new Line2D.Double(50 * u, y1 * u, 50 * u, y2 * u));
+        g.dispose();
+        return img;
+    }
+
+    static void save(BufferedImage img, String path) throws Exception {
+        File f = new File(path);
+        f.getParentFile().mkdirs();
+        ImageIO.write(img, "png", f);
+    }
+
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
 
@@ -43,38 +110,63 @@ public class LogoTool {
         }
 
         BufferedImage src = ImageIO.read(image);
-        double cx = src.getWidth() * 0.5005;
-        double cy = src.getHeight() * 0.4985;
-        double r = src.getWidth() * 0.3994;
+        int w = src.getWidth();
+        int h = src.getHeight();
+        double cx = w * 0.5005;
+        double cy = h * 0.4985;
+        double r = w * 0.3994;
         int side = (int) (2 * r);
         BufferedImage crop = new BufferedImage(side, side, BufferedImage.TYPE_INT_RGB);
         Graphics2D cg = crop.createGraphics();
         cg.drawImage(src.getSubimage((int) (cx - r), (int) (cy - r), side, side), 0, 0, null);
         cg.dispose();
 
-        int size = 192;
-        BufferedImage rgb = scale(crop, size);
-        BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < size; y++) {
-            for (int x = 0; x < size; x++) {
-                double dx = x + 0.5 - size / 2.0;
-                double dy = y + 0.5 - size / 2.0;
-                double d = Math.sqrt(dx * dx + dy * dy);
-                double al = Math.max(0.0, Math.min(1.0, size / 2.0 - d));
-                int alpha = (int) (al * 255);
-                out.setRGB(x, y, (alpha << 24) | (rgb.getRGB(x, y) & 0xFFFFFF));
+        long sr = 0, sg = 0, sb = 0;
+        int cnt = 0;
+        int[][] corners = {{0, 0}, {w - 30, 0}, {0, h - 30}, {w - 30, h - 30}};
+        for (int[] c : corners) {
+            for (int y = c[1]; y < c[1] + 30; y++) {
+                for (int x = c[0]; x < c[0] + 30; x++) {
+                    int p = src.getRGB(x, y);
+                    sr += (p >> 16) & 255;
+                    sg += (p >> 8) & 255;
+                    sb += p & 255;
+                    cnt++;
+                }
             }
         }
+        Color bgColor = new Color((int) (sr / cnt), (int) (sg / cnt), (int) (sb / cnt));
 
-        String[] targets = {
-            "res/mipmap-xxxhdpi/ic_launcher.png",
-            "res/drawable-nodpi/widget_logo.png"
-        };
-        for (String t : targets) {
-            File f = new File(t);
-            f.getParentFile().mkdirs();
-            ImageIO.write(out, "png", f);
-        }
+        save(scale(crop, 192), "res/mipmap-xxxhdpi/ic_launcher.png");
+
+        int fgSize = 432;
+        int d = (int) (fgSize * 0.68);
+        BufferedImage fg = new BufferedImage(fgSize, fgSize, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D fgg = fg.createGraphics();
+        fgg.drawImage(circle(scale(crop, d)), (fgSize - d) / 2, (fgSize - d) / 2, null);
+        fgg.dispose();
+        save(fg, "res/drawable-nodpi/ic_launcher_foreground.png");
+
+        BufferedImage bg = new BufferedImage(108, 108, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D bgg = bg.createGraphics();
+        bgg.setColor(bgColor);
+        bgg.fillRect(0, 0, 108, 108);
+        bgg.dispose();
+        save(bg, "res/drawable-nodpi/ic_launcher_background.png");
+
+        File adaptive = new File("res/mipmap-anydpi-v26/ic_launcher.xml");
+        adaptive.getParentFile().mkdirs();
+        String xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+            + "<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n"
+            + "    <background android:drawable=\"@drawable/ic_launcher_background\"/>\n"
+            + "    <foreground android:drawable=\"@drawable/ic_launcher_foreground\"/>\n"
+            + "</adaptive-icon>\n";
+        Files.write(adaptive.toPath(), xml.getBytes("UTF-8"));
+
+        save(dial(crop), "res/drawable-nodpi/dial_face.png");
+        save(hand(0xF5C542, 3.5, 54, 28), "res/drawable-nodpi/hand_hour.png");
+        save(hand(0xFFFFFF, 2.5, 56, 16), "res/drawable-nodpi/hand_minute.png");
+
         System.out.println("Logo ready from " + image.getName());
     }
 }
