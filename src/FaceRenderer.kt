@@ -33,6 +33,19 @@ object FaceRenderer {
     private val PRAYERS = arrayOf("فجر", "اشراق", "ظہر", "عصر", "مغرب", "عشاء")
     private const val DIGITS = "۰۱۲۳۴۵۶۷۸۹"
 
+    private var nast: Typeface? = null
+
+    private fun font(ctx: Context): Typeface {
+        nast?.let { return it }
+        val t = try {
+            ctx.resources.getFont(R.font.nastaleeq)
+        } catch (e: Exception) {
+            Typeface.DEFAULT
+        }
+        nast = t
+        return t
+    }
+
     private fun urNum(n: Int): String {
         val sb = StringBuilder()
         for (ch in n.toString()) sb.append(DIGITS[ch - '0'])
@@ -46,12 +59,15 @@ object FaceRenderer {
         return String.format(Locale.US, "%02d:%02d", hh, mm % 60)
     }
 
-    private fun drawCentered(c: Canvas, text: String, cx: Float, cy: Float, size: Float, color: Int, bold: Boolean) {
+    private fun drawCentered(
+        c: Canvas, text: String, cx: Float, cy: Float, size: Float,
+        color: Int, bold: Boolean, face: Typeface? = null
+    ) {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
         p.textSize = size
         p.color = color
         p.textAlign = Paint.Align.CENTER
-        p.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        p.typeface = face ?: (if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT)
         p.setShadowLayer(size * 0.18f, 0f, size * 0.06f, Color.argb(235, 0, 0, 0))
         val fm = p.fontMetrics
         c.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2f, p)
@@ -63,6 +79,8 @@ object FaceRenderer {
         val lon = prefs.getString("lon", null)?.toDoubleOrNull() ?: 67.0011
         val addr = prefs.getString("addr", null)?.takeIf { it.isNotBlank() }
             ?: "ایپ کھول کر لوکیشن آن کریں"
+        val digital = prefs.getString("mode", "analog") == "digital"
+        val nf = font(ctx)
 
         val s = 720
         val sf = s.toFloat()
@@ -75,12 +93,19 @@ object FaceRenderer {
 
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        // ڈائل کا سبز پس منظر
+        // پس منظر
         p.style = Paint.Style.FILL
-        p.shader = RadialGradient(
-            c0, 0.38f * sf, 0.72f * sf,
-            Color.rgb(15, 74, 63), Color.rgb(3, 26, 21), Shader.TileMode.CLAMP
-        )
+        if (digital) {
+            p.shader = RadialGradient(
+                c0, 0.38f * sf, 0.72f * sf,
+                Color.rgb(24, 52, 120), Color.rgb(4, 10, 34), Shader.TileMode.CLAMP
+            )
+        } else {
+            p.shader = RadialGradient(
+                c0, 0.38f * sf, 0.72f * sf,
+                Color.rgb(15, 74, 63), Color.rgb(3, 26, 21), Shader.TileMode.CLAMP
+            )
+        }
         cv.drawCircle(c0, c0, 0.99f * c0, p)
         p.shader = null
 
@@ -112,54 +137,68 @@ object FaceRenderer {
             p.strokeCap = Paint.Cap.BUTT
         }
 
-        // منٹ کے نشان
         val ri = 0.9144f * c0
-        p.strokeWidth = 1.5f
-        p.color = Color.argb(95, 245, 211, 114)
-        for (i in 0 until 60) {
-            if (i % 5 == 0) continue
-            val a = i * Math.PI / 30.0 - Math.PI / 2.0
-            val x1 = c0 + (cos(a) * ri).toFloat()
-            val y1 = c0 + (sin(a) * ri).toFloat()
-            val x2 = c0 + (cos(a) * (ri - 0.012f * sf)).toFloat()
-            val y2 = c0 + (sin(a) * (ri - 0.012f * sf)).toFloat()
-            cv.drawLine(x1, y1, x2, y2, p)
-        }
 
-        // 1 سے 12 کے ہندسے
-        val dp = TextPaint(Paint.ANTI_ALIAS_FLAG)
-        dp.textSize = 0.058f * sf
-        dp.typeface = Typeface.DEFAULT_BOLD
-        dp.textAlign = Paint.Align.CENTER
-        dp.color = Color.rgb(255, 232, 150)
-        dp.setShadowLayer(dp.textSize * 0.12f, 0f, 0f, Color.BLACK)
-        val fm = dp.fontMetrics
-        val rd = ri - 0.048f * sf
-        for (h in 1..12) {
-            val a = h * Math.PI / 6.0 - Math.PI / 2.0
-            val x = c0 + (cos(a) * rd).toFloat()
-            val y = c0 + (sin(a) * rd).toFloat() - (fm.ascent + fm.descent) / 2f
-            cv.drawText(h.toString(), x, y, dp)
+        if (!digital) {
+            // منٹ کے نشان
+            p.strokeWidth = 1.5f
+            p.color = Color.argb(95, 245, 211, 114)
+            for (i in 0 until 60) {
+                if (i % 5 == 0) continue
+                val a = i * Math.PI / 30.0 - Math.PI / 2.0
+                val x1 = c0 + (cos(a) * ri).toFloat()
+                val y1 = c0 + (sin(a) * ri).toFloat()
+                val x2 = c0 + (cos(a) * (ri - 0.012f * sf)).toFloat()
+                val y2 = c0 + (sin(a) * (ri - 0.012f * sf)).toFloat()
+                cv.drawLine(x1, y1, x2, y2, p)
+            }
+
+            // 1 سے 12 کے ہندسے
+            val dp = TextPaint(Paint.ANTI_ALIAS_FLAG)
+            dp.textSize = 0.058f * sf
+            dp.typeface = Typeface.DEFAULT_BOLD
+            dp.textAlign = Paint.Align.CENTER
+            dp.color = Color.rgb(255, 232, 150)
+            dp.setShadowLayer(dp.textSize * 0.12f, 0f, 0f, Color.BLACK)
+            val fm = dp.fontMetrics
+            val rd = ri - 0.048f * sf
+            for (h in 1..12) {
+                val a = h * Math.PI / 6.0 - Math.PI / 2.0
+                val x = c0 + (cos(a) * rd).toFloat()
+                val y = c0 + (sin(a) * rd).toFloat() - (fm.ascent + fm.descent) / 2f
+                cv.drawText(h.toString(), x, y, dp)
+            }
         }
 
         val pri = Color.rgb(255, 246, 209)
         val sec = Color.rgb(245, 211, 114)
 
-        // ہجری تاریخ
+        // ہجری تاریخ (نستعلیق)
         val off = if (TimeZone.getDefault().id == "Asia/Karachi") -1L else 0L
         val hd = HijrahDate.from(LocalDate.now().plusDays(off))
         val hijri = urNum(hd.get(ChronoField.DAY_OF_MONTH)) + " " +
             MONTHS[hd.get(ChronoField.MONTH_OF_YEAR) - 1] + " " +
             urNum(hd.get(ChronoField.YEAR)) + "ھ"
-        drawCentered(cv, hijri, c0, 0.276f * sf, 0.046f * sf, pri, false)
+        val hijriY = if (digital) 0.215f else 0.276f
+        drawCentered(cv, hijri, c0, hijriY * sf, 0.058f * sf, pri, false, nf)
 
         // انگریزی تاریخ
+        val gregY = if (digital) 0.298f else 0.343f
         val greg = SimpleDateFormat("MMMM d, yyyy", Locale.US).format(now.time)
-        drawCentered(cv, greg, c0, 0.343f * sf, 0.042f * sf, sec, false)
+        drawCentered(cv, greg, c0, gregY * sf, 0.042f * sf, sec, false)
 
-        // پتہ (دو سطریں)
+        // ڈیجیٹل وقت
+        if (digital) {
+            val mins = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+            drawCentered(cv, f12(mins), c0, 0.45f * sf, 0.2f * sf, Color.rgb(255, 224, 130), true)
+            val ap = if (now.get(Calendar.HOUR_OF_DAY) < 12) "AM" else "PM"
+            drawCentered(cv, ap, c0, 0.565f * sf, 0.04f * sf, sec, true)
+        }
+
+        // پتہ (دو سطریں، نستعلیق)
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
-        tp.textSize = 0.042f * sf
+        tp.textSize = 0.048f * sf
+        tp.typeface = nf
         tp.color = pri
         tp.setShadowLayer(tp.textSize * 0.18f, 0f, 1f, Color.argb(235, 0, 0, 0))
         val w = (0.62f * sf).toInt()
@@ -168,8 +207,9 @@ object FaceRenderer {
             .setMaxLines(2)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()
+        val addrY = if (digital) 0.62f else 0.60f
         cv.save()
-        cv.translate(c0 - w / 2f, 0.612f * sf)
+        cv.translate(c0 - w / 2f, addrY * sf)
         layout.draw(cv)
         cv.restore()
 
@@ -177,7 +217,7 @@ object FaceRenderer {
         if (calc.valid) {
             val st2 = calc.status(now)
             val nextText = PRAYERS[st2.nextIndex] + "  " + f12(st2.nextMinute)
-            drawCentered(cv, nextText, c0, 0.755f * sf, 0.046f * sf, pri, true)
+            drawCentered(cv, nextText, c0, 0.78f * sf, 0.046f * sf, pri, true)
         }
 
         return bmp
