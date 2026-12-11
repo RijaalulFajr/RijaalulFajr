@@ -12,10 +12,22 @@
         android:scaleType="fitCenter" />
 
     <AnalogClock
+        android:id="@+id/analog"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:dial="@drawable/clk_dial"
         android:hand_hour="@drawable/clk_hour"
         android:hand_minute="@drawable/clk_min" />
+
+    <TextView
+        android:id="@+id/toggle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="10dp"
+        android:padding="8dp"
+        android:text="◐"
+        android:textColor="#F5D372"
+        android:textSize="18sp" />
 
 </FrameLayout>
