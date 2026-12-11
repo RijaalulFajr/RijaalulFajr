@@ -1,8 +1,10 @@
 package com.rijaalulfajr.app
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
@@ -14,15 +16,63 @@ class ClockWidget : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        for (id in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.widget_clock)
-            val intent = Intent(context, MainActivity::class.java)
-            val pending = PendingIntent.getActivity(
-                context, 0, intent,
+        draw(context, appWidgetManager, appWidgetIds)
+        schedule(context)
+    }
+
+    override fun onEnabled(context: Context) {
+        schedule(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(tickIntent(context))
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_TICK) {
+            refresh(context)
+            schedule(context)
+        }
+    }
+
+    companion object {
+        const val ACTION_TICK = "com.rijaalulfajr.app.WIDGET_TICK"
+
+        private fun tickIntent(context: Context): PendingIntent {
+            val i = Intent(context, ClockWidget::class.java).setAction(ACTION_TICK)
+            return PendingIntent.getBroadcast(
+                context, 7, i,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_root, pending)
-            appWidgetManager.updateAppWidget(id, views)
+        }
+
+        fun schedule(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val next = (System.currentTimeMillis() / 60000L + 1) * 60000L
+            am.setAndAllowWhileIdle(AlarmManager.RTC, next, tickIntent(context))
+        }
+
+        fun refresh(context: Context) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, ClockWidget::class.java))
+            if (ids.isNotEmpty()) draw(context, mgr, ids)
+        }
+
+        private fun draw(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+            val bmp = FaceRenderer.render(context)
+            for (id in ids) {
+                val views = RemoteViews(context.packageName, R.layout.widget_clock)
+                views.setImageViewBitmap(R.id.face, bmp)
+                val open = Intent(context, MainActivity::class.java)
+                val pi = PendingIntent.getActivity(
+                    context, 0, open,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_root, pi)
+                mgr.updateAppWidget(id, views)
+            }
         }
     }
 }
