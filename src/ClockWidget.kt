@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 
 class ClockWidget : AppWidgetProvider() {
@@ -31,19 +32,38 @@ class ClockWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_TICK) {
-            refresh(context)
-            schedule(context)
+        when (intent.action) {
+            ACTION_TICK -> {
+                refresh(context)
+                schedule(context)
+            }
+            ACTION_TOGGLE -> {
+                val prefs = context.getSharedPreferences("rjl", Context.MODE_PRIVATE)
+                val cur = prefs.getString("mode", "analog")
+                prefs.edit()
+                    .putString("mode", if (cur == "digital") "analog" else "digital")
+                    .apply()
+                refresh(context)
+            }
         }
     }
 
     companion object {
         const val ACTION_TICK = "com.rijaalulfajr.app.WIDGET_TICK"
+        const val ACTION_TOGGLE = "com.rijaalulfajr.app.WIDGET_TOGGLE"
 
         private fun tickIntent(context: Context): PendingIntent {
             val i = Intent(context, ClockWidget::class.java).setAction(ACTION_TICK)
             return PendingIntent.getBroadcast(
                 context, 7, i,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        private fun toggleIntent(context: Context): PendingIntent {
+            val i = Intent(context, ClockWidget::class.java).setAction(ACTION_TOGGLE)
+            return PendingIntent.getBroadcast(
+                context, 8, i,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
@@ -62,15 +82,22 @@ class ClockWidget : AppWidgetProvider() {
 
         private fun draw(context: Context, mgr: AppWidgetManager, ids: IntArray) {
             val bmp = FaceRenderer.render(context)
+            val prefs = context.getSharedPreferences("rjl", Context.MODE_PRIVATE)
+            val digital = prefs.getString("mode", "analog") == "digital"
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_clock)
                 views.setImageViewBitmap(R.id.face, bmp)
+                views.setViewVisibility(
+                    R.id.analog,
+                    if (digital) View.GONE else View.VISIBLE
+                )
                 val open = Intent(context, MainActivity::class.java)
                 val pi = PendingIntent.getActivity(
                     context, 0, open,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 views.setOnClickPendingIntent(R.id.widget_root, pi)
+                views.setOnClickPendingIntent(R.id.toggle, toggleIntent(context))
                 mgr.updateAppWidget(id, views)
             }
         }
