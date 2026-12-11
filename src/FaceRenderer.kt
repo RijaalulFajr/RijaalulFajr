@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
@@ -18,6 +20,8 @@ import java.time.temporal.ChronoField
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.cos
+import kotlin.math.sin
 
 object FaceRenderer {
 
@@ -60,59 +64,121 @@ object FaceRenderer {
         val addr = prefs.getString("addr", null)?.takeIf { it.isNotBlank() }
             ?: "ایپ کھول کر لوکیشن آن کریں"
 
-        val s = 432
-        val u = s / 100f
+        val s = 720
+        val sf = s.toFloat()
+        val c0 = sf / 2f
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
+        val cv = Canvas(bmp)
 
         val now = Calendar.getInstance()
         val calc = PrayerCalc.forDay(lat, lon, now, 20, 10, 15)
 
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // ڈائل کا سبز پس منظر
+        p.style = Paint.Style.FILL
+        p.shader = RadialGradient(
+            c0, 0.38f * sf, 0.72f * sf,
+            Color.rgb(15, 74, 63), Color.rgb(3, 26, 21), Shader.TileMode.CLAMP
+        )
+        cv.drawCircle(c0, c0, 0.99f * c0, p)
+        p.shader = null
+
+        // سنگ مرمر جیسی بیرونی پٹی
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 0.08f * c0
+        p.color = Color.rgb(233, 231, 223)
+        cv.drawCircle(c0, c0, 0.95f * c0, p)
+        p.strokeWidth = 2f
+        p.color = Color.argb(70, 0, 0, 0)
+        cv.drawCircle(c0, c0, 0.91f * c0, p)
+
+        // ہرا / لال دائرہ
+        if (calc.valid) {
+            val st = calc.status(now)
+            val rArc = 0.951f * c0
+            val lw = 0.014f * sf
+            p.strokeWidth = lw
+            p.color = Color.argb(35, 0, 0, 0)
+            cv.drawCircle(c0, c0, rArc, p)
+            val col = if (st.red) Color.rgb(255, 59, 48) else Color.rgb(0, 230, 91)
+            p.color = col
+            p.strokeCap = Paint.Cap.ROUND
+            p.setShadowLayer(lw, 0f, 0f, col)
+            val rect = RectF(c0 - rArc, c0 - rArc, c0 + rArc, c0 + rArc)
+            val frac = minOf(1.0, maxOf(0.004, st.frac))
+            cv.drawArc(rect, -90f, (frac * 360.0).toFloat(), false, p)
+            p.clearShadowLayer()
+            p.strokeCap = Paint.Cap.BUTT
+        }
+
+        // منٹ کے نشان
+        val ri = 0.9144f * c0
+        p.strokeWidth = 1.5f
+        p.color = Color.argb(95, 245, 211, 114)
+        for (i in 0 until 60) {
+            if (i % 5 == 0) continue
+            val a = i * Math.PI / 30.0 - Math.PI / 2.0
+            val x1 = c0 + (cos(a) * ri).toFloat()
+            val y1 = c0 + (sin(a) * ri).toFloat()
+            val x2 = c0 + (cos(a) * (ri - 0.012f * sf)).toFloat()
+            val y2 = c0 + (sin(a) * (ri - 0.012f * sf)).toFloat()
+            cv.drawLine(x1, y1, x2, y2, p)
+        }
+
+        // 1 سے 12 کے ہندسے
+        val dp = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        dp.textSize = 0.058f * sf
+        dp.typeface = Typeface.DEFAULT_BOLD
+        dp.textAlign = Paint.Align.CENTER
+        dp.color = Color.rgb(255, 232, 150)
+        dp.setShadowLayer(dp.textSize * 0.12f, 0f, 0f, Color.BLACK)
+        val fm = dp.fontMetrics
+        val rd = ri - 0.048f * sf
+        for (h in 1..12) {
+            val a = h * Math.PI / 6.0 - Math.PI / 2.0
+            val x = c0 + (cos(a) * rd).toFloat()
+            val y = c0 + (sin(a) * rd).toFloat() - (fm.ascent + fm.descent) / 2f
+            cv.drawText(h.toString(), x, y, dp)
+        }
+
         val pri = Color.rgb(255, 246, 209)
         val sec = Color.rgb(245, 211, 114)
 
-        if (calc.valid) {
-            val st = calc.status(now)
-            val r = 46f * u
-            val rect = RectF(50f * u - r, 50f * u - r, 50f * u + r, 50f * u + r)
-            val ring = Paint(Paint.ANTI_ALIAS_FLAG)
-            ring.style = Paint.Style.STROKE
-            ring.strokeWidth = 2.6f * u
-            ring.color = Color.argb(60, 255, 255, 255)
-            c.drawArc(rect, 0f, 360f, false, ring)
-            ring.strokeCap = Paint.Cap.ROUND
-            ring.color = if (st.red) Color.rgb(255, 59, 48) else Color.rgb(0, 230, 91)
-            val frac = minOf(1.0, maxOf(0.004, st.frac))
-            c.drawArc(rect, -90f, (frac * 360.0).toFloat(), false, ring)
-
-            val nextText = PRAYERS[st.nextIndex] + "  " + f12(st.nextMinute)
-            drawCentered(c, nextText, 50f * u, 80f * u, 5.2f * u, sec, true)
-        }
-
+        // ہجری تاریخ
         val off = if (TimeZone.getDefault().id == "Asia/Karachi") -1L else 0L
-        val h = HijrahDate.from(LocalDate.now().plusDays(off))
-        val hijri = urNum(h.get(ChronoField.DAY_OF_MONTH)) + " " +
-            MONTHS[h.get(ChronoField.MONTH_OF_YEAR) - 1] + " " +
-            urNum(h.get(ChronoField.YEAR)) + "ھ"
-        drawCentered(c, hijri, 50f * u, 47f * u, 4.6f * u, pri, false)
+        val hd = HijrahDate.from(LocalDate.now().plusDays(off))
+        val hijri = urNum(hd.get(ChronoField.DAY_OF_MONTH)) + " " +
+            MONTHS[hd.get(ChronoField.MONTH_OF_YEAR) - 1] + " " +
+            urNum(hd.get(ChronoField.YEAR)) + "ھ"
+        drawCentered(cv, hijri, c0, 0.276f * sf, 0.046f * sf, pri, false)
 
+        // انگریزی تاریخ
         val greg = SimpleDateFormat("MMMM d, yyyy", Locale.US).format(now.time)
-        drawCentered(c, greg, 50f * u, 54f * u, 4.0f * u, sec, false)
+        drawCentered(cv, greg, c0, 0.343f * sf, 0.042f * sf, sec, false)
 
+        // پتہ (دو سطریں)
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
-        tp.textSize = 3.9f * u
+        tp.textSize = 0.042f * sf
         tp.color = pri
-        tp.setShadowLayer(3.9f * u * 0.18f, 0f, 1f, Color.argb(235, 0, 0, 0))
-        val w = (60f * u).toInt()
+        tp.setShadowLayer(tp.textSize * 0.18f, 0f, 1f, Color.argb(235, 0, 0, 0))
+        val w = (0.62f * sf).toInt()
         val layout = StaticLayout.Builder.obtain(addr, 0, addr.length, tp, w)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setMaxLines(2)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()
-        c.save()
-        c.translate(50f * u - w / 2f, 60.5f * u)
-        layout.draw(c)
-        c.restore()
+        cv.save()
+        cv.translate(c0 - w / 2f, 0.612f * sf)
+        layout.draw(cv)
+        cv.restore()
+
+        // اگلی نماز
+        if (calc.valid) {
+            val st2 = calc.status(now)
+            val nextText = PRAYERS[st2.nextIndex] + "  " + f12(st2.nextMinute)
+            drawCentered(cv, nextText, c0, 0.755f * sf, 0.046f * sf, pri, true)
+        }
 
         return bmp
     }
