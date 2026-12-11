@@ -1,1 +1,242 @@
+package com.rijaalulfajr.app
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import java.time.LocalDate
+import java.time.chrono.HijrahDate
+import java.time.temporal.ChronoField
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.cos
+import kotlin.math.sin
+
+object FaceRenderer {
+
+    private val MONTHS = arrayOf(
+        "محرم الحرام", "صفر المظفر", "ربیع الاول", "ربیع الثانی",
+        "جمادی الاولیٰ", "جمادی الاخریٰ", "رجب المرجب", "شعبان المعظم",
+        "رمضان المبارک", "شوال المکرم", "ذوالقعدہ", "ذوالحجہ"
+    )
+    private val GREG_MONTHS = arrayOf(
+        "جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون",
+        "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"
+    )
+    private val PRAYERS = arrayOf("فجر", "اشراق", "ظہر", "عصر", "مغرب", "عشاء")
+    private const val DIGITS = "۰۱۲۳۴۵۶۷۸۹"
+
+    private var nast: Typeface? = null
+
+    private fun font(ctx: Context): Typeface {
+        nast?.let { return it }
+        val t = try {
+            ctx.resources.getFont(R.font.nastaleeq)
+        } catch (e: Exception) {
+            Typeface.DEFAULT
+        }
+        nast = t
+        return t
+    }
+
+    private fun urNum(n: Int): String {
+        val sb = StringBuilder()
+        for (ch in n.toString()) sb.append(DIGITS[ch - '0'])
+        return sb.toString()
+    }
+
+    private fun f12(m: Int): String {
+        val mm = ((m % 1440) + 1440) % 1440
+        val h = (mm / 60) % 12
+        val hh = if (h == 0) 12 else h
+        return String.format(Locale.US, "%02d:%02d", hh, mm % 60)
+    }
+
+    private fun drawCentered(
+        c: Canvas, text: String, cx: Float, cy: Float, size: Float,
+        color: Int, bold: Boolean, face: Typeface? = null
+    ) {
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        p.textSize = size
+        p.color = color
+        p.textAlign = Paint.Align.CENTER
+        p.typeface = face ?: (if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT)
+        p.setShadowLayer(size * 0.18f, 0f, size * 0.06f, Color.argb(235, 0, 0, 0))
+        val fm = p.fontMetrics
+        c.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2f, p)
+    }
+
+    fun render(ctx: Context): Bitmap {
+        val prefs = ctx.getSharedPreferences("rjl", Context.MODE_PRIVATE)
+        val lat = prefs.getString("lat", null)?.toDoubleOrNull() ?: 24.8607
+        val lon = prefs.getString("lon", null)?.toDoubleOrNull() ?: 67.0011
+        val addr = prefs.getString("addr", null)?.takeIf { it.isNotBlank() }
+            ?: "ایپ کھول کر لوکیشن آن کریں"
+        val digital = prefs.getString("mode", "analog") == "digital"
+        val nf = font(ctx)
+
+        val s = 720
+        val sf = s.toFloat()
+        val c0 = sf / 2f
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(bmp)
+
+        val now = Calendar.getInstance()
+        val calc = PrayerCalc.forDay(lat, lon, now, 20, 10, 15)
+
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // پس منظر
+        p.style = Paint.Style.FILL
+        if (digital) {
+            p.shader = RadialGradient(
+                c0, 0.38f * sf, 0.72f * sf,
+                Color.rgb(24, 52, 120), Color.rgb(4, 10, 34), Shader.TileMode.CLAMP
+            )
+        } else {
+            p.shader = RadialGradient(
+                c0, 0.38f * sf, 0.72f * sf,
+                Color.rgb(15, 74, 63), Color.rgb(3, 26, 21), Shader.TileMode.CLAMP
+            )
+        }
+        cv.drawCircle(c0, c0, 0.99f * c0, p)
+        p.shader = null
+
+        // سنگ مرمر جیسی بیرونی پٹی
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 0.08f * c0
+        p.color = Color.rgb(233, 231, 223)
+        cv.drawCircle(c0, c0, 0.95f * c0, p)
+        p.strokeWidth = 2f
+        p.color = Color.argb(70, 0, 0, 0)
+        cv.drawCircle(c0, c0, 0.91f * c0, p)
+
+        // ہرا / لال دائرہ
+        if (calc.valid) {
+            val st = calc.status(now)
+            val rArc = 0.951f * c0
+            val lw = 0.014f * sf
+            p.strokeWidth = lw
+            p.color = Color.argb(35, 0, 0, 0)
+            cv.drawCircle(c0, c0, rArc, p)
+            val col = if (st.red) Color.rgb(255, 59, 48) else Color.rgb(0, 230, 91)
+            p.color = col
+            p.strokeCap = Paint.Cap.ROUND
+            p.setShadowLayer(lw, 0f, 0f, col)
+            val rect = RectF(c0 - rArc, c0 - rArc, c0 + rArc, c0 + rArc)
+            val frac = minOf(1.0, maxOf(0.004, st.frac))
+            cv.drawArc(rect, -90f, (frac * 360.0).toFloat(), false, p)
+            p.clearShadowLayer()
+            p.strokeCap = Paint.Cap.BUTT
+        }
+
+        val ri = 0.9144f * c0
+
+        if (!digital) {
+            // منٹ کے نشان
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 1.5f
+            p.color = Color.argb(95, 245, 211, 114)
+            for (i in 0 until 60) {
+                if (i % 5 == 0) continue
+                val a = i * Math.PI / 30.0 - Math.PI / 2.0
+                val x1 = c0 + (cos(a) * ri).toFloat()
+                val y1 = c0 + (sin(a) * ri).toFloat()
+                val x2 = c0 + (cos(a) * (ri - 0.012f * sf)).toFloat()
+                val y2 = c0 + (sin(a) * (ri - 0.012f * sf)).toFloat()
+                cv.drawLine(x1, y1, x2, y2, p)
+            }
+
+            // 1 سے 12 کے ہندسے
+            val dp = TextPaint(Paint.ANTI_ALIAS_FLAG)
+            dp.textSize = 0.058f * sf
+            dp.typeface = Typeface.DEFAULT_BOLD
+            dp.textAlign = Paint.Align.CENTER
+            dp.color = Color.rgb(255, 232, 150)
+            dp.setShadowLayer(dp.textSize * 0.12f, 0f, 0f, Color.BLACK)
+            val fm = dp.fontMetrics
+            val rd = ri - 0.048f * sf
+            for (h in 1..12) {
+                val a = h * Math.PI / 6.0 - Math.PI / 2.0
+                val x = c0 + (cos(a) * rd).toFloat()
+                val y = c0 + (sin(a) * rd).toFloat() - (fm.ascent + fm.descent) / 2f
+                cv.drawText(h.toString(), x, y, dp)
+            }
+        }
+
+        // بدلنے کا نشان (◐) اوپر بیچ میں، ہلکا
+        val ic = 0.165f * sf
+        val ir = 0.022f * sf
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 2.5f
+        p.color = Color.argb(190, 245, 211, 114)
+        cv.drawCircle(c0, ic, ir, p)
+        p.style = Paint.Style.FILL
+        cv.drawArc(RectF(c0 - ir, ic - ir, c0 + ir, ic + ir), -90f, 180f, true, p)
+
+        val pri = Color.rgb(255, 246, 209)
+        val sec = Color.rgb(245, 211, 114)
+
+        // ہجری تاریخ (پہلے والا فونٹ)
+        val off = if (TimeZone.getDefault().id == "Asia/Karachi") -1L else 0L
+        val hd = HijrahDate.from(LocalDate.now().plusDays(off))
+        val hijri = urNum(hd.get(ChronoField.DAY_OF_MONTH)) + " " +
+            MONTHS[hd.get(ChronoField.MONTH_OF_YEAR) - 1] + " " +
+            urNum(hd.get(ChronoField.YEAR)) + "ھ"
+        val hijriY = if (digital) 0.228f else 0.276f
+        drawCentered(cv, hijri, c0, hijriY * sf, 0.046f * sf, pri, false)
+
+        // انگریزی تاریخ: ہندسے انگلش، مہینہ اردو نستعلیق
+        val gregY = if (digital) 0.305f else 0.343f
+        val greg = now.get(Calendar.DAY_OF_MONTH).toString() + " " +
+            GREG_MONTHS[now.get(Calendar.MONTH)] + " " +
+            now.get(Calendar.YEAR).toString()
+        drawCentered(cv, greg, c0, gregY * sf, 0.054f * sf, sec, false, nf)
+
+        // ڈیجیٹل وقت
+        if (digital) {
+            val mins = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+            drawCentered(cv, f12(mins), c0, 0.455f * sf, 0.2f * sf, Color.rgb(255, 224, 130), true)
+            val ap = if (now.get(Calendar.HOUR_OF_DAY) < 12) "AM" else "PM"
+            drawCentered(cv, ap, c0, 0.56f * sf, 0.04f * sf, sec, true)
+        }
+
+        // پتہ (دو سطریں، نستعلیق)
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        tp.textSize = 0.048f * sf
+        tp.typeface = nf
+        tp.color = pri
+        tp.setShadowLayer(tp.textSize * 0.18f, 0f, 1f, Color.argb(235, 0, 0, 0))
+        val w = (0.62f * sf).toInt()
+        val layout = StaticLayout.Builder.obtain(addr, 0, addr.length, tp, w)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setMaxLines(2)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .build()
+        val addrY = if (digital) 0.645f else 0.60f
+        cv.save()
+        cv.translate(c0 - w / 2f, addrY * sf)
+        layout.draw(cv)
+        cv.restore()
+
+        // اگلی نماز
+        if (calc.valid) {
+            val st2 = calc.status(now)
+            val nextText = PRAYERS[st2.nextIndex] + "  " + f12(st2.nextMinute)
+            val nextY = if (digital) 0.835f else 0.78f
+            drawCentered(cv, nextText, c0, nextY * sf, 0.046f * sf, pri, true)
+        }
+
+        return bmp
+    }
+}
