@@ -17,6 +17,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import org.json.JSONObject
+import org.json.JSONTokener
 
 class MainActivity : Activity() {
 
@@ -39,6 +41,13 @@ class MainActivity : Activity() {
         }
     }
 
+    private val geoSaver = object : Runnable {
+        override fun run() {
+            saveGeo()
+            handler.postDelayed(this, 15000L)
+        }
+    }
+
     private val netCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             runOnUiThread {
@@ -48,6 +57,38 @@ class MainActivity : Activity() {
                     webView.reload()
                 }
             }
+        }
+    }
+
+    private fun saveGeo() {
+        try {
+            webView.evaluateJavascript(
+                "(function(){try{return localStorage.getItem('rjl_geo')||''}catch(e){return ''}})()"
+            ) { raw ->
+                try {
+                    val v = JSONTokener(raw ?: "").nextValue()
+                    if (v is String && v.isNotEmpty()) {
+                        val o = JSONObject(v)
+                        val lat = o.getDouble("lat").toString()
+                        val lon = o.getDouble("lon").toString()
+                        val addr = o.optString("a", "")
+                        val p = getSharedPreferences("rjl", Context.MODE_PRIVATE)
+                        val changed = p.getString("lat", "") != lat ||
+                            p.getString("lon", "") != lon ||
+                            p.getString("addr", "") != addr
+                        if (changed) {
+                            p.edit()
+                                .putString("lat", lat)
+                                .putString("lon", lon)
+                                .putString("addr", addr)
+                                .apply()
+                            ClockWidget.refresh(this@MainActivity)
+                        }
+                    }
+                } catch (e: Exception) {
+                }
+            }
+        } catch (e: Exception) {
         }
     }
 
@@ -74,6 +115,10 @@ class MainActivity : Activity() {
                     view.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
                     view.loadUrl(request.url.toString())
                 }
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                saveGeo()
             }
         }
 
@@ -111,7 +156,6 @@ class MainActivity : Activity() {
             connectivityManager = cm
             cm.registerDefaultNetworkCallback(netCallback)
         } catch (e: Exception) {
-            // نیٹ ورک کی نگرانی نہ چل سکے تو بھی ایپ چلتی رہے
         }
 
         webView.loadUrl("https://rijaalulfajr.github.io/Hisnul-almuslim/index-public.html")
@@ -135,6 +179,8 @@ class MainActivity : Activity() {
         super.onPause()
         pausedAt = System.currentTimeMillis()
         handler.removeCallbacks(refresher)
+        handler.removeCallbacks(geoSaver)
+        saveGeo()
     }
 
     override fun onResume() {
@@ -149,6 +195,7 @@ class MainActivity : Activity() {
         if (REFRESH_SECONDS > 0) {
             handler.postDelayed(refresher, REFRESH_SECONDS * 1000L)
         }
+        handler.postDelayed(geoSaver, 5000L)
     }
 
     override fun onDestroy() {
