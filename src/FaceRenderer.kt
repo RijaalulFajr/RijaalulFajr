@@ -9,10 +9,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.text.Layout
-import android.text.StaticLayout
 import android.text.TextPaint
-import android.text.TextUtils
 import java.time.LocalDate
 import java.time.chrono.HijrahDate
 import java.time.temporal.ChronoField
@@ -32,6 +29,9 @@ object FaceRenderer {
     private val GREG_MONTHS = arrayOf(
         "جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون",
         "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"
+    )
+    private val DAYS = arrayOf(
+        "اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"
     )
     private val PRAYERS = arrayOf("فجر", "اشراق", "ظہر", "عصر", "مغرب", "عشاء")
     private const val DIGITS = "۰۱۲۳۴۵۶۷۸۹"
@@ -60,6 +60,18 @@ object FaceRenderer {
         val h = (mm / 60) % 12
         val hh = if (h == 0) 12 else h
         return String.format(Locale.US, "%02d:%02d", hh, mm % 60)
+    }
+
+    private fun fitSize(text: String, face: Typeface, maxW: Float, start: Float, min: Float): Float {
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        tp.typeface = face
+        var s = start
+        tp.textSize = s
+        while (s > min && tp.measureText(text) > maxW) {
+            s -= 1f
+            tp.textSize = s
+        }
+        return s
     }
 
     private fun drawCentered(
@@ -126,6 +138,7 @@ object FaceRenderer {
             val st = calc.status(now)
             val rArc = 0.951f * c0
             val lw = 0.014f * sf
+            p.style = Paint.Style.STROKE
             p.strokeWidth = lw
             p.color = Color.argb(35, 0, 0, 0)
             cv.drawCircle(c0, c0, rArc, p)
@@ -174,18 +187,23 @@ object FaceRenderer {
             }
         }
 
-        // بدلنے کا نشان (◐) اوپر بیچ میں، ہلکا
-        val ic = 0.165f * sf
-        val ir = 0.022f * sf
+        val pri = Color.rgb(255, 246, 209)
+        val sec = Color.rgb(245, 211, 114)
+
+        // بدلنے کا نشان (◐) نماز کے وقت کے نیچے بیچ میں
+        val ic = 0.84f * sf
+        val ir = 0.026f * sf
         p.style = Paint.Style.STROKE
         p.strokeWidth = 2.5f
-        p.color = Color.argb(190, 245, 211, 114)
+        p.color = Color.argb(200, 245, 211, 114)
         cv.drawCircle(c0, ic, ir, p)
         p.style = Paint.Style.FILL
         cv.drawArc(RectF(c0 - ir, ic - ir, c0 + ir, ic + ir), -90f, 180f, true, p)
 
-        val pri = Color.rgb(255, 246, 209)
-        val sec = Color.rgb(245, 211, 114)
+        // دن کا نام
+        val dayY = if (digital) 0.16f else 0.165f
+        val dayName = DAYS[now.get(Calendar.DAY_OF_WEEK) - 1]
+        drawCentered(cv, dayName, c0, dayY * sf, 0.054f * sf, sec, false, nf)
 
         // ہجری تاریخ (پہلے والا فونٹ)
         val off = if (TimeZone.getDefault().id == "Asia/Karachi") -1L else 0L
@@ -193,47 +211,34 @@ object FaceRenderer {
         val hijri = urNum(hd.get(ChronoField.DAY_OF_MONTH)) + " " +
             MONTHS[hd.get(ChronoField.MONTH_OF_YEAR) - 1] + " " +
             urNum(hd.get(ChronoField.YEAR)) + "ھ"
-        val hijriY = if (digital) 0.228f else 0.276f
-        drawCentered(cv, hijri, c0, hijriY * sf, 0.046f * sf, pri, false)
+        val hijriY = if (digital) 0.232f else 0.245f
+        drawCentered(cv, hijri, c0, hijriY * sf, 0.044f * sf, pri, false)
 
         // انگریزی تاریخ: ہندسے انگلش، مہینہ اردو نستعلیق
-        val gregY = if (digital) 0.305f else 0.343f
+        val gregY = if (digital) 0.312f else 0.335f
         val greg = now.get(Calendar.DAY_OF_MONTH).toString() + " " +
             GREG_MONTHS[now.get(Calendar.MONTH)] + " " +
             now.get(Calendar.YEAR).toString()
-        drawCentered(cv, greg, c0, gregY * sf, 0.054f * sf, sec, false, nf)
+        drawCentered(cv, greg, c0, gregY * sf, 0.052f * sf, sec, false, nf)
 
         // ڈیجیٹل وقت
         if (digital) {
             val mins = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-            drawCentered(cv, f12(mins), c0, 0.455f * sf, 0.2f * sf, Color.rgb(255, 224, 130), true)
+            drawCentered(cv, f12(mins), c0, 0.45f * sf, 0.2f * sf, Color.rgb(255, 224, 130), true)
             val ap = if (now.get(Calendar.HOUR_OF_DAY) < 12) "AM" else "PM"
-            drawCentered(cv, ap, c0, 0.56f * sf, 0.04f * sf, sec, true)
+            drawCentered(cv, ap, c0, 0.555f * sf, 0.04f * sf, sec, true)
         }
 
-        // پتہ (دو سطریں، نستعلیق)
-        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
-        tp.textSize = 0.048f * sf
-        tp.typeface = nf
-        tp.color = pri
-        tp.setShadowLayer(tp.textSize * 0.18f, 0f, 1f, Color.argb(235, 0, 0, 0))
-        val w = (0.62f * sf).toInt()
-        val layout = StaticLayout.Builder.obtain(addr, 0, addr.length, tp, w)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setMaxLines(2)
-            .setEllipsize(TextUtils.TruncateAt.END)
-            .build()
-        val addrY = if (digital) 0.645f else 0.60f
-        cv.save()
-        cv.translate(c0 - w / 2f, addrY * sf)
-        layout.draw(cv)
-        cv.restore()
+        // پتہ (ایک ہی لائن، لمبا ہو تو خود چھوٹا)
+        val addrY = if (digital) 0.655f else 0.625f
+        val addrSize = fitSize(addr, nf, 0.66f * sf, 0.048f * sf, 0.022f * sf)
+        drawCentered(cv, addr, c0, addrY * sf, addrSize, pri, false, nf)
 
         // اگلی نماز
         if (calc.valid) {
             val st2 = calc.status(now)
             val nextText = PRAYERS[st2.nextIndex] + "  " + f12(st2.nextMinute)
-            val nextY = if (digital) 0.835f else 0.78f
+            val nextY = if (digital) 0.755f else 0.74f
             drawCentered(cv, nextText, c0, nextY * sf, 0.046f * sf, pri, true)
         }
 
