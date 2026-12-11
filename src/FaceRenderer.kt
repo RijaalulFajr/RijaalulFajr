@@ -142,10 +142,10 @@ object FaceRenderer {
             p.strokeWidth = lw
             p.color = Color.argb(35, 0, 0, 0)
             cv.drawCircle(c0, c0, rArc, p)
-            val col = if (st.red) Color.rgb(255, 59, 48) else Color.rgb(0, 230, 91)
+            val col = if (st.red) Color.rgb(214, 48, 40) else Color.rgb(22, 163, 74)
             p.color = col
             p.strokeCap = Paint.Cap.ROUND
-            p.setShadowLayer(lw, 0f, 0f, col)
+            p.setShadowLayer(lw * 0.6f, 0f, 0f, col)
             val rect = RectF(c0 - rArc, c0 - rArc, c0 + rArc, c0 + rArc)
             val frac = minOf(1.0, maxOf(0.004, st.frac))
             cv.drawArc(rect, -90f, (frac * 360.0).toFloat(), false, p)
@@ -221,12 +221,10 @@ object FaceRenderer {
             now.get(Calendar.YEAR).toString()
         drawCentered(cv, greg, c0, gregY * sf, 0.052f * sf, sec, false, nf)
 
-        // ڈیجیٹل وقت
+        // ڈیجیٹل وقت (AM/PM کے بغیر، بیچ میں)
         if (digital) {
             val mins = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-            drawCentered(cv, f12(mins), c0, 0.45f * sf, 0.2f * sf, Color.rgb(255, 224, 130), true)
-            val ap = if (now.get(Calendar.HOUR_OF_DAY) < 12) "AM" else "PM"
-            drawCentered(cv, ap, c0, 0.555f * sf, 0.04f * sf, sec, true)
+            drawCentered(cv, f12(mins), c0, 0.47f * sf, 0.2f * sf, Color.rgb(255, 224, 130), true)
         }
 
         // پتہ (ایک ہی لائن، لمبا ہو تو خود چھوٹا)
