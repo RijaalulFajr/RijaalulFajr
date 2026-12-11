@@ -3,19 +3,19 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="4dp">
-
-    <AnalogClock
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:dial="@drawable/dial_face"
-        android:hand_hour="@drawable/hand_hour"
-        android:hand_minute="@drawable/hand_minute" />
+    android:padding="2dp">
 
     <ImageView
         android:id="@+id/face"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="fitCenter" />
+
+    <AnalogClock
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:dial="@drawable/clk_dial"
+        android:hand_hour="@drawable/clk_hour"
+        android:hand_minute="@drawable/clk_min" />
 
 </FrameLayout>
