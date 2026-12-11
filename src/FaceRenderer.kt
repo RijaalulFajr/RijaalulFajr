@@ -13,7 +13,6 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
-import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.chrono.HijrahDate
 import java.time.temporal.ChronoField
@@ -29,6 +28,10 @@ object FaceRenderer {
         "محرم الحرام", "صفر المظفر", "ربیع الاول", "ربیع الثانی",
         "جمادی الاولیٰ", "جمادی الاخریٰ", "رجب المرجب", "شعبان المعظم",
         "رمضان المبارک", "شوال المکرم", "ذوالقعدہ", "ذوالحجہ"
+    )
+    private val GREG_MONTHS = arrayOf(
+        "جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون",
+        "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"
     )
     private val PRAYERS = arrayOf("فجر", "اشراق", "ظہر", "عصر", "مغرب", "عشاء")
     private const val DIGITS = "۰۱۲۳۴۵۶۷۸۹"
@@ -173,19 +176,21 @@ object FaceRenderer {
         val pri = Color.rgb(255, 246, 209)
         val sec = Color.rgb(245, 211, 114)
 
-        // ہجری تاریخ (نستعلیق)
+        // ہجری تاریخ (پہلے والا فونٹ، بدلا نہیں)
         val off = if (TimeZone.getDefault().id == "Asia/Karachi") -1L else 0L
         val hd = HijrahDate.from(LocalDate.now().plusDays(off))
         val hijri = urNum(hd.get(ChronoField.DAY_OF_MONTH)) + " " +
             MONTHS[hd.get(ChronoField.MONTH_OF_YEAR) - 1] + " " +
             urNum(hd.get(ChronoField.YEAR)) + "ھ"
         val hijriY = if (digital) 0.215f else 0.276f
-        drawCentered(cv, hijri, c0, hijriY * sf, 0.058f * sf, pri, false, nf)
+        drawCentered(cv, hijri, c0, hijriY * sf, 0.046f * sf, pri, false)
 
-        // انگریزی تاریخ
+        // انگریزی تاریخ: ہندسے انگلش، مہینہ اردو نستعلیق
         val gregY = if (digital) 0.298f else 0.343f
-        val greg = SimpleDateFormat("MMMM d, yyyy", Locale.US).format(now.time)
-        drawCentered(cv, greg, c0, gregY * sf, 0.042f * sf, sec, false)
+        val greg = now.get(Calendar.DAY_OF_MONTH).toString() + " " +
+            GREG_MONTHS[now.get(Calendar.MONTH)] + " " +
+            now.get(Calendar.YEAR).toString()
+        drawCentered(cv, greg, c0, gregY * sf, 0.054f * sf, sec, false, nf)
 
         // ڈیجیٹل وقت
         if (digital) {
