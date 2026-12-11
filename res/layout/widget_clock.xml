@@ -12,4 +12,10 @@
         android:hand_hour="@drawable/hand_hour"
         android:hand_minute="@drawable/hand_minute" />
 
+    <ImageView
+        android:id="@+id/face"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitCenter" />
+
 </FrameLayout>
