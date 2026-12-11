@@ -88,6 +88,39 @@ object FaceRenderer {
         c.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2f, p)
     }
 
+    private fun mkPaint(size: Float, color: Int, face: Typeface): TextPaint {
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        p.textSize = size
+        p.color = color
+        p.textAlign = Paint.Align.LEFT
+        p.typeface = face
+        p.setShadowLayer(size * 0.18f, 0f, size * 0.06f, Color.argb(235, 0, 0, 0))
+        return p
+    }
+
+    // ہجری تاریخ: ہندسے نستعلیق میں، مہینہ اور ھ پہلے والے فونٹ میں، پورا بیچ میں
+    private fun drawHijri(
+        c: Canvas, day: String, month: String, year: String,
+        cx: Float, cy: Float, size: Float, color: Int, nf: Typeface
+    ) {
+        val pm = mkPaint(size, color, Typeface.DEFAULT)
+        val pn = mkPaint(size * 1.18f, color, nf)
+        val suffix = "ھ"
+        val wSuf = pm.measureText(suffix)
+        val wYear = pn.measureText(year)
+        val wMonth = pm.measureText(month)
+        val wDay = pn.measureText(day)
+        val gap = size * 0.35f
+        val total = wSuf + wYear + gap + wMonth + gap + wDay
+        var x = cx - total / 2f
+        val fm = pm.fontMetrics
+        val base = cy - (fm.ascent + fm.descent) / 2f
+        c.drawText(suffix, x, base, pm); x += wSuf
+        c.drawText(year, x, base, pn); x += wYear + gap
+        c.drawText(month, x, base, pm); x += wMonth + gap
+        c.drawText(day, x, base, pn)
+    }
+
     fun render(ctx: Context): Bitmap {
         val prefs = ctx.getSharedPreferences("rjl", Context.MODE_PRIVATE)
         val lat = prefs.getString("lat", null)?.toDoubleOrNull() ?: 24.8607
@@ -108,17 +141,17 @@ object FaceRenderer {
 
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        // پس منظر
+        // پس منظر (نیم شفاف، شیشے جیسا)
         p.style = Paint.Style.FILL
         if (digital) {
             p.shader = RadialGradient(
                 c0, 0.38f * sf, 0.72f * sf,
-                Color.rgb(24, 52, 120), Color.rgb(4, 10, 34), Shader.TileMode.CLAMP
+                Color.argb(165, 24, 52, 120), Color.argb(165, 4, 10, 34), Shader.TileMode.CLAMP
             )
         } else {
             p.shader = RadialGradient(
                 c0, 0.38f * sf, 0.72f * sf,
-                Color.rgb(15, 74, 63), Color.rgb(3, 26, 21), Shader.TileMode.CLAMP
+                Color.argb(165, 15, 74, 63), Color.argb(165, 3, 26, 21), Shader.TileMode.CLAMP
             )
         }
         cv.drawCircle(c0, c0, 0.99f * c0, p)
@@ -201,27 +234,30 @@ object FaceRenderer {
         cv.drawArc(RectF(c0 - ir, ic - ir, c0 + ir, ic + ir), -90f, 180f, true, p)
 
         // دن کا نام
-        val dayY = if (digital) 0.16f else 0.165f
+        val dayY = if (digital) 0.16f else 0.215f
         val dayName = DAYS[now.get(Calendar.DAY_OF_WEEK) - 1]
         drawCentered(cv, dayName, c0, dayY * sf, 0.054f * sf, sec, false, nf)
 
-        // ہجری تاریخ (پہلے والا فونٹ)
+        // ہجری تاریخ
         val off = if (TimeZone.getDefault().id == "Asia/Karachi") -1L else 0L
         val hd = HijrahDate.from(LocalDate.now().plusDays(off))
-        val hijri = urNum(hd.get(ChronoField.DAY_OF_MONTH)) + " " +
-            MONTHS[hd.get(ChronoField.MONTH_OF_YEAR) - 1] + " " +
-            urNum(hd.get(ChronoField.YEAR)) + "ھ"
-        val hijriY = if (digital) 0.232f else 0.245f
-        drawCentered(cv, hijri, c0, hijriY * sf, 0.044f * sf, pri, false)
+        val hijriY = if (digital) 0.232f else 0.292f
+        drawHijri(
+            cv,
+            urNum(hd.get(ChronoField.DAY_OF_MONTH)),
+            MONTHS[hd.get(ChronoField.MONTH_OF_YEAR) - 1],
+            urNum(hd.get(ChronoField.YEAR)),
+            c0, hijriY * sf, 0.044f * sf, pri, nf
+        )
 
         // انگریزی تاریخ: ہندسے انگلش، مہینہ اردو نستعلیق
-        val gregY = if (digital) 0.312f else 0.335f
+        val gregY = if (digital) 0.312f else 0.375f
         val greg = now.get(Calendar.DAY_OF_MONTH).toString() + " " +
             GREG_MONTHS[now.get(Calendar.MONTH)] + " " +
             now.get(Calendar.YEAR).toString()
         drawCentered(cv, greg, c0, gregY * sf, 0.052f * sf, sec, false, nf)
 
-        // ڈیجیٹل وقت (AM/PM کے بغیر، بیچ میں)
+        // ڈیجیٹل وقت
         if (digital) {
             val mins = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
             drawCentered(cv, f12(mins), c0, 0.47f * sf, 0.2f * sf, Color.rgb(255, 224, 130), true)
