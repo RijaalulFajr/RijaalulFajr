@@ -28,30 +28,30 @@
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="0.80" />
+            android:layout_weight="0.76" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="0.08"
+            android:layout_weight="0.12"
             android:orientation="horizontal"
             android:weightSum="1">
 
             <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="0.40" />
+                android:layout_weight="0.35" />
 
             <FrameLayout
                 android:id="@+id/toggle"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="0.20" />
+                android:layout_weight="0.30" />
 
             <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="0.40" />
+                android:layout_weight="0.35" />
         </LinearLayout>
 
         <FrameLayout
