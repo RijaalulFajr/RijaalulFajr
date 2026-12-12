@@ -265,7 +265,7 @@ object FaceRenderer {
         val sec = Color.rgb(245, 211, 114)
 
         // بدلنے کا نشان (◐) نماز کے وقت کے نیچے بیچ میں
-        val ic = 0.865f * sf
+        val ic = 0.835f * sf
         val ir = 0.026f * sf
         p.style = Paint.Style.STROKE
         p.strokeWidth = 2.5f
