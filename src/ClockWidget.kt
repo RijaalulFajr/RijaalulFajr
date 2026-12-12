@@ -19,6 +19,7 @@ class ClockWidget : AppWidgetProvider() {
     ) {
         draw(context, appWidgetManager, appWidgetIds)
         schedule(context)
+        trySync(context)
     }
 
     override fun onEnabled(context: Context) {
@@ -36,6 +37,7 @@ class ClockWidget : AppWidgetProvider() {
             ACTION_TICK -> {
                 refresh(context)
                 schedule(context)
+                trySync(context)
             }
             ACTION_TOGGLE -> {
                 val prefs = context.getSharedPreferences("rjl", Context.MODE_PRIVATE)
@@ -45,12 +47,17 @@ class ClockWidget : AppWidgetProvider() {
                     .apply()
                 refresh(context)
             }
+            ACTION_AD_DISMISS -> {
+                AdStore.dismiss(context)
+                refresh(context)
+            }
         }
     }
 
     companion object {
         const val ACTION_TICK = "com.rijaalulfajr.app.WIDGET_TICK"
         const val ACTION_TOGGLE = "com.rijaalulfajr.app.WIDGET_TOGGLE"
+        const val ACTION_AD_DISMISS = "com.rijaalulfajr.app.WIDGET_AD_DISMISS"
 
         private fun tickIntent(context: Context): PendingIntent {
             val i = Intent(context, ClockWidget::class.java).setAction(ACTION_TICK)
@@ -68,10 +75,50 @@ class ClockWidget : AppWidgetProvider() {
             )
         }
 
+        private fun dismissIntent(context: Context): PendingIntent {
+            val i = Intent(context, ClockWidget::class.java).setAction(ACTION_AD_DISMISS)
+            return PendingIntent.getBroadcast(
+                context, 10, i,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
         fun schedule(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val next = (System.currentTimeMillis() / 60000L + 1) * 60000L
-            am.setAndAllowWhileIdle(AlarmManager.RTC, next, tickIntent(context))
+            val next = (System.currentTimeMillis() / 60000L + 1) * 60000L + 500L
+            try {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, tickIntent(context))
+            } catch (e: SecurityException) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC, next, tickIntent(context))
+            }
+        }
+
+        // اشتہار ختم ہونے کے وقت گھڑی واپس لانے کا الارم
+        fun scheduleAt(context: Context, at: Long) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val i = Intent(context, ClockWidget::class.java).setAction(ACTION_TICK)
+            val pi = PendingIntent.getBroadcast(
+                context, 9, i,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            try {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at + 300L, pi)
+            } catch (e: SecurityException) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC, at, pi)
+            }
+        }
+
+        // ہر 15 منٹ بعد ایڈمن کے اشتہار دیکھنا (بدلے ہوں تو ہی ڈاؤنلوڈ)
+        private fun trySync(context: Context) {
+            val sp = context.getSharedPreferences("rjl_ads", Context.MODE_PRIVATE)
+            if (System.currentTimeMillis() - sp.getLong("checked", 0L) < 15 * 60 * 1000L) return
+            Thread {
+                try {
+                    AdStore.sync(context.applicationContext)
+                } catch (e: Exception) {
+                }
+                refresh(context.applicationContext)
+            }.start()
         }
 
         fun refresh(context: Context) {
@@ -84,6 +131,8 @@ class ClockWidget : AppWidgetProvider() {
             val bmp = FaceRenderer.render(context)
             val prefs = context.getSharedPreferences("rjl", Context.MODE_PRIVATE)
             val digital = prefs.getString("mode", "analog") == "digital"
+            val adIdx = AdStore.tick(context)
+            val adBmp = if (adIdx >= 0) AdStore.bitmap(context, adIdx) else null
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_clock)
                 views.setImageViewBitmap(R.id.face, bmp)
@@ -91,6 +140,13 @@ class ClockWidget : AppWidgetProvider() {
                     R.id.analog,
                     if (digital) View.GONE else View.VISIBLE
                 )
+                if (adBmp != null) {
+                    views.setImageViewBitmap(R.id.ad, adBmp)
+                    views.setViewVisibility(R.id.ad, View.VISIBLE)
+                    views.setOnClickPendingIntent(R.id.ad, dismissIntent(context))
+                } else {
+                    views.setViewVisibility(R.id.ad, View.GONE)
+                }
                 val open = Intent(context, MainActivity::class.java)
                 val pi = PendingIntent.getActivity(
                     context, 0, open,
