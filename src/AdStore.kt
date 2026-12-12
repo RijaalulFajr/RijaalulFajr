@@ -1,0 +1,225 @@
+package com.rijaalulfajr.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+object AdStore {
+
+    private const val BASE =
+        "https://firestore.googleapis.com/v1/projects/rijaal-ul-fajr/databases/(default)/documents/published/"
+    private const val MAX_CHUNKS = 60
+    private const val P = "rjl_ads"
+
+    private fun prefs(ctx: Context): SharedPreferences =
+        ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
+
+    private fun httpGet(u: String): ByteArray? {
+        return try {
+            val c = URL(u).openConnection() as HttpURLConnection
+            c.connectTimeout = 15000
+            c.readTimeout = 30000
+            if (c.responseCode != 200) {
+                c.disconnect()
+                null
+            } else {
+                val b = c.inputStream.readBytes()
+                c.disconnect()
+                b
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun parseMs(s: String?): Long {
+        if (s.isNullOrBlank() || s == "null") return 0L
+        s.toLongOrNull()?.let { return it }
+        val pats = arrayOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm", "yyyy-MM-dd"
+        )
+        for (p in pats) {
+            try {
+                val f = SimpleDateFormat(p, Locale.US)
+                if (p.endsWith("'Z'")) f.timeZone = TimeZone.getTimeZone("UTC")
+                return f.parse(s)!!.time
+            } catch (e: Exception) {
+            }
+        }
+        return 0L
+    }
+
+    private fun metaOf(sp: SharedPreferences): JSONArray {
+        return try {
+            JSONArray(sp.getString("meta", "[]"))
+        } catch (e: Exception) {
+            JSONArray()
+        }
+    }
+
+    // ایڈمن کے اشتہار Firestore سے لانا (بدلے ہوں تب ہی)
+    fun sync(ctx: Context) {
+        val sp = prefs(ctx)
+        sp.edit().putLong("checked", System.currentTimeMillis()).apply()
+        try {
+            val mb = httpGet(BASE + "manifest") ?: return
+            val ck = JSONObject(String(mb)).getJSONObject("fields")
+                .getJSONObject("clock").getJSONObject("mapValue").getJSONObject("fields")
+            val v = ck.getJSONObject("v").getString("integerValue").toLong()
+            val n = ck.getJSONObject("n").getString("integerValue").toInt()
+            if (v == sp.getLong("v", 0L)) return
+            if (n > MAX_CHUNKS) return
+
+            val sb = StringBuilder()
+            for (k in 0 until n) {
+                val b = httpGet(BASE + "clock_" + v + "_" + k) ?: return
+                sb.append(
+                    JSONObject(String(b)).getJSONObject("fields")
+                        .getJSONObject("d").getString("stringValue")
+                )
+            }
+            val root = JSONObject(sb.toString())
+            val pl = root.optJSONArray("playlist") ?: JSONArray()
+
+            val dir = File(ctx.filesDir, "ads")
+            dir.mkdirs()
+            dir.listFiles()?.forEach { it.delete() }
+
+            val meta = JSONArray()
+            for (i in 0 until pl.length()) {
+                val item = pl.getJSONObject(i)
+                if (item.optString("type") != "image") continue
+                val src = item.optString("src")
+                val bytes: ByteArray? = when {
+                    src.startsWith("data:") ->
+                        Base64.decode(src.substring(src.indexOf(',') + 1), Base64.DEFAULT)
+                    src.startsWith("http") -> httpGet(src)
+                    else -> null
+                }
+                if (bytes == null) continue
+                var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+                val sc = 720f / maxOf(bmp.width, bmp.height)
+                if (sc < 1f) {
+                    bmp = Bitmap.createScaledBitmap(
+                        bmp, (bmp.width * sc).toInt(), (bmp.height * sc).toInt(), true
+                    )
+                }
+                val f = File(dir, "ad_$i.png")
+                FileOutputStream(f).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+                meta.put(
+                    JSONObject()
+                        .put("f", f.name)
+                        .put("d", maxOf(1, item.optInt("duration", 10)))
+                        .put("s", parseMs(item.opt("startDate")?.toString()))
+                        .put("e", parseMs(item.opt("endDate")?.toString()))
+                )
+            }
+            val interval = maxOf(10, root.optInt("adIntervalSec", 120))
+            sp.edit()
+                .putLong("v", v)
+                .putString("meta", meta.toString())
+                .putInt("interval", interval)
+                .putLong("until", 0L)
+                .putInt("idx", 0)
+                .putLong("next", System.currentTimeMillis() + interval * 1000L)
+                .apply()
+        } catch (e: Exception) {
+        }
+    }
+
+    // اب کون سا اشتہار دکھانا ہے؟ -1 مطلب گھڑی
+    fun tick(ctx: Context): Int {
+        val sp = prefs(ctx)
+        val meta = metaOf(sp)
+        val n = meta.length()
+        if (n == 0) return -1
+        val now = System.currentTimeMillis()
+        val until = sp.getLong("until", 0L)
+        val interval = sp.getInt("interval", 120) * 1000L
+        if (until > now) return sp.getInt("cur", 0)
+        if (until != 0L) {
+            sp.edit()
+                .putLong("until", 0L)
+                .putLong("next", now + interval)
+                .putInt("idx", (sp.getInt("cur", 0) + 1) % n)
+                .apply()
+        }
+        if (now < sp.getLong("next", 0L)) return -1
+        val start = sp.getInt("idx", 0)
+        for (o in 0 until n) {
+            val i = (start + o) % n
+            val m = meta.getJSONObject(i)
+            val s = m.optLong("s", 0L)
+            val e = m.optLong("e", 0L)
+            if ((s == 0L || now >= s) && (e == 0L || now <= e)) {
+                val endAt = now + m.optInt("d", 10) * 1000L
+                sp.edit().putLong("until", endAt).putInt("cur", i).apply()
+                ClockWidget.scheduleAt(ctx, endAt)
+                return i
+            }
+        }
+        return -1
+    }
+
+    // اشتہار پر کلک: اشتہار ہٹ جائے، گھڑی آ جائے
+    fun dismiss(ctx: Context) {
+        val sp = prefs(ctx)
+        val n = metaOf(sp).length()
+        if (n == 0) return
+        val now = System.currentTimeMillis()
+        sp.edit()
+            .putLong("until", 0L)
+            .putLong("next", now + sp.getInt("interval", 120) * 1000L)
+            .putInt("idx", (sp.getInt("cur", 0) + 1) % n)
+            .apply()
+    }
+
+    // اشتہار کی گول تصویر
+    fun bitmap(ctx: Context, i: Int): Bitmap? {
+        return try {
+            val m = metaOf(prefs(ctx)).getJSONObject(i)
+            val f = File(File(ctx.filesDir, "ads"), m.getString("f"))
+            val src = BitmapFactory.decodeFile(f.path) ?: return null
+            val s = 720
+            val c0 = s / 2f
+            val crop = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+            val cc = Canvas(crop)
+            val k = maxOf(s.toFloat() / src.width, s.toFloat() / src.height)
+            val w = src.width * k
+            val h = src.height * k
+            cc.drawBitmap(src, null, RectF(c0 - w / 2f, c0 - h / 2f, c0 + w / 2f, c0 + h / 2f), null)
+
+            val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(out)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.shader = BitmapShader(crop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            cv.drawCircle(c0, c0, 0.99f * c0, p)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 0.08f * c0
+            p.color = Color.rgb(233, 231, 223)
+            cv.drawCircle(c0, c0, 0.95f * c0, p)
+            out
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
