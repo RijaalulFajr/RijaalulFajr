@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private val geoSaver = object : Runnable {
         override fun run() {
             saveGeo()
+            saveMakruh()
             handler.postDelayed(this, 15000L)
         }
     }
@@ -92,6 +93,43 @@ class MainActivity : Activity() {
         }
     }
 
+    // ایڈمن کے مکروہ منٹ (اشراق، زوال، غروب) صفحے سے پڑھ کر ویجیٹ کے لیے محفوظ کرنا
+    private fun saveMakruh() {
+        try {
+            webView.evaluateJavascript(
+                "(function(){try{var P=window.RJLPUB;if(!P||!P.ready)return '';" +
+                    "var m=window.RJL.shared().makruh;" +
+                    "return JSON.stringify({i:Number(m.ishraqMins),z:Number(m.zawalMins),g:Number(m.ghurubMins)})" +
+                    "}catch(e){return ''}})()"
+            ) { raw ->
+                try {
+                    val v = JSONTokener(raw ?: "").nextValue()
+                    if (v is String && v.isNotEmpty()) {
+                        val o = JSONObject(v)
+                        val ish = o.getInt("i")
+                        val zaw = o.getInt("z")
+                        val ghu = o.getInt("g")
+                        if (ish < 0 || zaw < 0 || ghu < 0) return@evaluateJavascript
+                        val p = getSharedPreferences("rjl", Context.MODE_PRIVATE)
+                        val changed = p.getInt("ish", -1) != ish ||
+                            p.getInt("zaw", -1) != zaw ||
+                            p.getInt("ghu", -1) != ghu
+                        if (changed) {
+                            p.edit()
+                                .putInt("ish", ish)
+                                .putInt("zaw", zaw)
+                                .putInt("ghu", ghu)
+                                .apply()
+                            ClockWidget.refresh(this@MainActivity)
+                        }
+                    }
+                } catch (e: Exception) {
+                }
+            }
+        } catch (e: Exception) {
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         webView = WebView(this)
@@ -119,6 +157,7 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 saveGeo()
+                saveMakruh()
             }
         }
 
@@ -181,6 +220,7 @@ class MainActivity : Activity() {
         handler.removeCallbacks(refresher)
         handler.removeCallbacks(geoSaver)
         saveGeo()
+        saveMakruh()
     }
 
     override fun onResume() {
