@@ -74,37 +74,74 @@ object FaceRenderer {
         return s
     }
 
+    // پتہ چھوٹا کر کے حروف بڑے رکھنا: پاکستان، پھر سندھ، پھر ڈویژن ہٹتے ہیں
+    private fun pickAddress(addr: String, face: Typeface, maxW: Float, start: Float, good: Float): Pair<String, Float> {
+        val parts = addr.split("،").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+        fun join() = parts.joinToString("، ")
+        fun drop(key: String) {
+            val it = parts.iterator()
+            while (it.hasNext()) {
+                if (it.next().contains(key) && parts.size > 1) it.remove()
+            }
+        }
+        drop("پاکستان")
+        var text = join()
+        var size = fitSize(text, face, maxW, start, start * 0.4f)
+        if (size < good) {
+            drop("سندھ")
+            text = join()
+            size = fitSize(text, face, maxW, start, start * 0.4f)
+        }
+        if (size < good) {
+            drop("ڈویژن")
+            text = join()
+            size = fitSize(text, face, maxW, start, start * 0.4f)
+        }
+        return Pair(text, size)
+    }
+
+    // bold: لکھائی کے گرد باریک کنارہ لگا کر موٹا کرتا ہے
     private fun drawCentered(
         c: Canvas, text: String, cx: Float, cy: Float, size: Float,
-        color: Int, bold: Boolean, face: Typeface? = null
+        color: Int, bold: Boolean, face: Typeface? = null, thick: Float = 0f
     ) {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
         p.textSize = size
         p.color = color
         p.textAlign = Paint.Align.CENTER
         p.typeface = face ?: (if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT)
+        if (thick > 0f) {
+            p.style = Paint.Style.FILL_AND_STROKE
+            p.strokeWidth = size * thick
+            p.strokeJoin = Paint.Join.ROUND
+        }
         p.setShadowLayer(size * 0.18f, 0f, size * 0.06f, Color.argb(235, 0, 0, 0))
         val fm = p.fontMetrics
         c.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2f, p)
     }
 
-    private fun mkPaint(size: Float, color: Int, face: Typeface): TextPaint {
+    private fun mkPaint(size: Float, color: Int, face: Typeface, thick: Float): TextPaint {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
         p.textSize = size
         p.color = color
         p.textAlign = Paint.Align.LEFT
         p.typeface = face
+        if (thick > 0f) {
+            p.style = Paint.Style.FILL_AND_STROKE
+            p.strokeWidth = size * thick
+            p.strokeJoin = Paint.Join.ROUND
+        }
         p.setShadowLayer(size * 0.18f, 0f, size * 0.06f, Color.argb(235, 0, 0, 0))
         return p
     }
 
-    // ہجری تاریخ: ہندسے نستعلیق میں، مہینہ اور ھ پہلے والے فونٹ میں، پورا بیچ میں
+    // ہجری تاریخ: ہندسے نستعلیق میں، مہینہ اور ھ پہلے والے فونٹ میں (فونٹ نہیں بدلا)، پورا بیچ میں
     private fun drawHijri(
         c: Canvas, day: String, month: String, year: String,
         cx: Float, cy: Float, size: Float, color: Int, nf: Typeface
     ) {
-        val pm = mkPaint(size, color, Typeface.DEFAULT)
-        val pn = mkPaint(size * 1.18f, color, nf)
+        val pm = mkPaint(size, color, Typeface.DEFAULT, 0.03f)
+        val pn = mkPaint(size * 1.15f, color, nf, 0.03f)
         val suffix = "ھ"
         val wSuf = pm.measureText(suffix)
         val wYear = pn.measureText(year)
@@ -228,7 +265,7 @@ object FaceRenderer {
         val sec = Color.rgb(245, 211, 114)
 
         // بدلنے کا نشان (◐) نماز کے وقت کے نیچے بیچ میں
-        val ic = 0.84f * sf
+        val ic = 0.865f * sf
         val ir = 0.026f * sf
         p.style = Paint.Style.STROKE
         p.strokeWidth = 2.5f
@@ -237,10 +274,10 @@ object FaceRenderer {
         p.style = Paint.Style.FILL
         cv.drawArc(RectF(c0 - ir, ic - ir, c0 + ir, ic + ir), -90f, 180f, true, p)
 
-        // دن کا نام
+        // دن کا نام (بڑا اور موٹا)
         val dayY = if (digital) 0.16f else 0.215f
         val dayName = DAYS[now.get(Calendar.DAY_OF_WEEK) - 1]
-        drawCentered(cv, dayName, c0, dayY * sf, 0.054f * sf, sec, false, nf)
+        drawCentered(cv, dayName, c0, dayY * sf, 0.063f * sf, sec, false, nf, 0.03f)
 
         // ہجری تاریخ
         val off = if (TimeZone.getDefault().id == "Asia/Karachi") -1L else 0L
@@ -251,7 +288,7 @@ object FaceRenderer {
             urNum(hd.get(ChronoField.DAY_OF_MONTH)),
             MONTHS[hd.get(ChronoField.MONTH_OF_YEAR) - 1],
             urNum(hd.get(ChronoField.YEAR)),
-            c0, hijriY * sf, 0.044f * sf, pri, nf
+            c0, hijriY * sf, 0.05f * sf, pri, nf
         )
 
         // انگریزی تاریخ: ہندسے انگلش، مہینہ اردو نستعلیق
@@ -259,7 +296,7 @@ object FaceRenderer {
         val greg = now.get(Calendar.DAY_OF_MONTH).toString() + " " +
             GREG_MONTHS[now.get(Calendar.MONTH)] + " " +
             now.get(Calendar.YEAR).toString()
-        drawCentered(cv, greg, c0, gregY * sf, 0.052f * sf, sec, false, nf)
+        drawCentered(cv, greg, c0, gregY * sf, 0.06f * sf, sec, false, nf, 0.03f)
 
         // ڈیجیٹل وقت
         if (digital) {
@@ -267,17 +304,17 @@ object FaceRenderer {
             drawCentered(cv, f12(mins), c0, 0.47f * sf, 0.2f * sf, Color.rgb(255, 224, 130), true)
         }
 
-        // پتہ (ایک ہی لائن، لمبا ہو تو خود چھوٹا)
+        // پتہ (ایک ہی لائن، بڑا اور موٹا؛ لمبا ہو تو پاکستان/سندھ/ڈویژن ہٹتے ہیں)
         val addrY = if (digital) 0.655f else 0.625f
-        val addrSize = fitSize(addr, nf, 0.66f * sf, 0.048f * sf, 0.022f * sf)
-        drawCentered(cv, addr, c0, addrY * sf, addrSize, pri, false, nf)
+        val picked = pickAddress(addr, nf, 0.72f * sf, 0.058f * sf, 0.045f * sf)
+        drawCentered(cv, picked.first, c0, addrY * sf, picked.second, pri, false, nf, 0.03f)
 
         // اگلی نماز
         if (calc.valid) {
             val st2 = calc.status(now)
             val nextText = PRAYERS[st2.nextIndex] + "  " + f12(st2.nextMinute)
-            val nextY = if (digital) 0.755f else 0.74f
-            drawCentered(cv, nextText, c0, nextY * sf, 0.046f * sf, pri, true)
+            val nextY = if (digital) 0.765f else 0.745f
+            drawCentered(cv, nextText, c0, nextY * sf, 0.054f * sf, pri, true)
         }
 
         return bmp
