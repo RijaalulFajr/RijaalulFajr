@@ -128,6 +128,10 @@ object FaceRenderer {
         val addr = prefs.getString("addr", null)?.takeIf { it.isNotBlank() }
             ?: "ایپ کھول کر لوکیشن آن کریں"
         val digital = prefs.getString("mode", "analog") == "digital"
+        // ایڈمن کے مکروہ منٹ (ایپ سے آتے ہیں، ایپ نہ کھلی ہو تو ڈیفالٹ 20، 10، 15)
+        val ish = prefs.getInt("ish", 20)
+        val zaw = prefs.getInt("zaw", 10)
+        val ghu = prefs.getInt("ghu", 15)
         val nf = font(ctx)
 
         val s = 720
@@ -137,7 +141,7 @@ object FaceRenderer {
         val cv = Canvas(bmp)
 
         val now = Calendar.getInstance()
-        val calc = PrayerCalc.forDay(lat, lon, now, 20, 10, 15)
+        val calc = PrayerCalc.forDay(lat, lon, now, ish, zaw, ghu)
 
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
