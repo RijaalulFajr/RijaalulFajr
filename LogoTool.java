@@ -12,6 +12,8 @@ import java.util.Arrays;
 
 public class LogoTool {
 
+    static final String LOGO_NAME = "Rijal al-Fajr.png";
+
     static BufferedImage scale(BufferedImage src, int target) {
         BufferedImage cur = src;
         while (cur.getWidth() / 2 >= target) {
@@ -95,47 +97,59 @@ public class LogoTool {
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
 
-        File[] files = new File(".").listFiles();
-        Arrays.sort(files);
-        File image = null;
-        for (File f : files) {
-            String n = f.getName().toLowerCase();
-            if (f.isFile() && (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png"))) {
-                image = f;
-                break;
+        // نیا لوگو نام سے ڈھونڈنا؛ نہ ملے تو کوئی اور تصویر (widget_preview کے علاوہ)
+        File image = new File(LOGO_NAME);
+        if (!image.isFile()) {
+            File[] files = new File(".").listFiles();
+            Arrays.sort(files);
+            image = null;
+            for (File f : files) {
+                String n = f.getName().toLowerCase();
+                if (f.isFile() && !n.contains("widget_preview")
+                    && (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png"))) {
+                    image = f;
+                    break;
+                }
             }
         }
         if (image == null) {
             throw new RuntimeException("Logo image (jpg or png) not found in repo root");
         }
 
-        BufferedImage src = ImageIO.read(image);
-        int w = src.getWidth();
-        int h = src.getHeight();
-        double cx = w * 0.5005;
-        double cy = h * 0.4985;
-        double r = w * 0.3994;
-        int side = (int) (2 * r);
+        // شفاف حصے ہوں تو سفید پر جما کر RGB بنانا
+        BufferedImage raw = ImageIO.read(image);
+        int w = raw.getWidth();
+        int h = raw.getHeight();
+        BufferedImage src = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D sg = src.createGraphics();
+        sg.setColor(Color.WHITE);
+        sg.fillRect(0, 0, w, h);
+        sg.drawImage(raw, 0, 0, null);
+        sg.dispose();
+
+        // بیچ سے چوکور کاٹنا
+        int side = Math.min(w, h);
         BufferedImage crop = new BufferedImage(side, side, BufferedImage.TYPE_INT_RGB);
         Graphics2D cg = crop.createGraphics();
-        cg.drawImage(src.getSubimage((int) (cx - r), (int) (cy - r), side, side), 0, 0, null);
+        cg.drawImage(src.getSubimage((w - side) / 2, (h - side) / 2, side, side), 0, 0, null);
         cg.dispose();
 
-        long sr = 0, sg = 0, sb = 0;
+        long sr = 0, sgc = 0, sb = 0;
         int cnt = 0;
-        int[][] corners = {{0, 0}, {w - 30, 0}, {0, h - 30}, {w - 30, h - 30}};
+        int cs = Math.max(1, Math.min(30, Math.min(w, h) / 4));
+        int[][] corners = {{0, 0}, {w - cs, 0}, {0, h - cs}, {w - cs, h - cs}};
         for (int[] c : corners) {
-            for (int y = c[1]; y < c[1] + 30; y++) {
-                for (int x = c[0]; x < c[0] + 30; x++) {
+            for (int y = c[1]; y < c[1] + cs; y++) {
+                for (int x = c[0]; x < c[0] + cs; x++) {
                     int p = src.getRGB(x, y);
                     sr += (p >> 16) & 255;
-                    sg += (p >> 8) & 255;
+                    sgc += (p >> 8) & 255;
                     sb += p & 255;
                     cnt++;
                 }
             }
         }
-        Color bgColor = new Color((int) (sr / cnt), (int) (sg / cnt), (int) (sb / cnt));
+        Color bgColor = new Color((int) (sr / cnt), (int) (sgc / cnt), (int) (sb / cnt));
 
         save(scale(crop, 192), "res/mipmap-xxxhdpi/ic_launcher.png");
 
