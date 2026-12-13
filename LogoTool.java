@@ -13,7 +13,12 @@ import java.util.Arrays;
 
 public class LogoTool {
 
+    // لوگو فائل کا نام
     static final String LOGO_NAME = "Rijal al-Fajr.png";
+    // 1.0 = پوری تصویر، چھوٹا عدد = زیادہ زوم
+    static final float LOGO_ZOOM = 0.75f;
+    // آئیکن کے اندر لوگو کا سائز (0.70 تک محفوظ)
+    static final float FG_SIZE = 0.70f;
 
     static BufferedImage scale(BufferedImage src, int target) {
         BufferedImage cur = src;
@@ -98,7 +103,7 @@ public class LogoTool {
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
 
-        // نیا لوگو نام سے ڈھونڈنا؛ نہ ملے تو کوئی اور تصویر (widget_preview کے علاوہ)
+        // لوگو نام سے ڈھونڈنا؛ نہ ملے تو کوئی اور تصویر (widget_preview کے علاوہ)
         File image = new File(LOGO_NAME);
         if (!image.isFile()) {
             File[] files = new File(".").listFiles();
@@ -117,32 +122,36 @@ public class LogoTool {
             throw new RuntimeException("Logo image (jpg or png) not found in repo root");
         }
 
-        // شفاف حصے ہوں تو سفید پر جما کر RGB بنانا
         BufferedImage raw = ImageIO.read(image);
         int w = raw.getWidth();
         int h = raw.getHeight();
-        BufferedImage src = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-        Graphics2D sg = src.createGraphics();
+
+        // پوری تصویر سفید چوکور کے بیچ میں (کچھ کٹتا نہیں)
+        int big = Math.max(w, h);
+        BufferedImage sq = new BufferedImage(big, big, BufferedImage.TYPE_INT_RGB);
+        Graphics2D sg = sq.createGraphics();
         sg.setColor(Color.WHITE);
-        sg.fillRect(0, 0, w, h);
-        sg.drawImage(raw, 0, 0, null);
+        sg.fillRect(0, 0, big, big);
+        sg.drawImage(raw, (big - w) / 2, (big - h) / 2, null);
         sg.dispose();
 
-        // بیچ سے چوکور کاٹنا
-        int side = Math.min(w, h);
+        // زوم: بیچ کا حصہ لینا
+        int side = Math.max(16, (int) (big * LOGO_ZOOM));
+        int off = (big - side) / 2;
         BufferedImage crop = new BufferedImage(side, side, BufferedImage.TYPE_INT_RGB);
         Graphics2D cg = crop.createGraphics();
-        cg.drawImage(src.getSubimage((w - side) / 2, (h - side) / 2, side, side), 0, 0, null);
+        cg.drawImage(sq.getSubimage(off, off, side, side), 0, 0, null);
         cg.dispose();
 
+        // پس منظر کا رنگ کونوں سے
         long sr = 0, sgc = 0, sb = 0;
         int cnt = 0;
-        int cs = Math.max(1, Math.min(30, Math.min(w, h) / 4));
-        int[][] corners = {{0, 0}, {w - cs, 0}, {0, h - cs}, {w - cs, h - cs}};
+        int cs = Math.max(1, Math.min(30, big / 4));
+        int[][] corners = {{0, 0}, {big - cs, 0}, {0, big - cs}, {big - cs, big - cs}};
         for (int[] c : corners) {
             for (int y = c[1]; y < c[1] + cs; y++) {
                 for (int x = c[0]; x < c[0] + cs; x++) {
-                    int p = src.getRGB(x, y);
+                    int p = sq.getRGB(x, y);
                     sr += (p >> 16) & 255;
                     sgc += (p >> 8) & 255;
                     sb += p & 255;
@@ -154,11 +163,12 @@ public class LogoTool {
 
         save(scale(crop, 192), "res/mipmap-xxxhdpi/ic_launcher.png");
 
+        // نیا آئیکن: چوکور لوگو، گول نہیں کٹتا (صرف آئیکن کا اپنا ماسک)
         int fgSize = 432;
-        int d = (int) (fgSize * 0.68);
+        int d = (int) (fgSize * FG_SIZE);
         BufferedImage fg = new BufferedImage(fgSize, fgSize, BufferedImage.TYPE_INT_ARGB);
         Graphics2D fgg = fg.createGraphics();
-        fgg.drawImage(circle(scale(crop, d)), (fgSize - d) / 2, (fgSize - d) / 2, null);
+        fgg.drawImage(scale(crop, d), (fgSize - d) / 2, (fgSize - d) / 2, null);
         fgg.dispose();
         save(fg, "res/drawable-nodpi/ic_launcher_foreground.png");
 
@@ -193,7 +203,6 @@ public class LogoTool {
         File stray = new File("res/widget_preview.png");
         if (stray.isFile()) stray.delete();
         if (!dst.isFile()) {
-            // تصویر نہ ملے تو گھڑی کا ڈائل ہی لسٹ میں آ جائے
             Files.copy(new File("res/drawable-nodpi/dial_face.png").toPath(), dst.toPath(),
                 StandardCopyOption.REPLACE_EXISTING);
         }
