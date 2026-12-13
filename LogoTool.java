@@ -8,6 +8,7 @@ import java.awt.geom.Line2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 
 public class LogoTool {
@@ -180,6 +181,22 @@ public class LogoTool {
         save(dial(crop), "res/drawable-nodpi/dial_face.png");
         save(hand(0xF5C542, 3.5, 54, 28), "res/drawable-nodpi/hand_hour.png");
         save(hand(0xFFFFFF, 2.5, 56, 16), "res/drawable-nodpi/hand_minute.png");
+
+        // ویجیٹ لسٹ کی تصویر: ریپو کے مین صفحے یا res سے اٹھا کر صحیح فولڈر میں رکھنا
+        File dst = new File("res/drawable-nodpi/widget_preview.png");
+        File prev = new File("widget_preview.png");
+        if (!prev.isFile()) prev = new File("res/widget_preview.png");
+        if (prev.isFile()) {
+            dst.getParentFile().mkdirs();
+            Files.copy(prev.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+        File stray = new File("res/widget_preview.png");
+        if (stray.isFile()) stray.delete();
+        if (!dst.isFile()) {
+            // تصویر نہ ملے تو گھڑی کا ڈائل ہی لسٹ میں آ جائے
+            Files.copy(new File("res/drawable-nodpi/dial_face.png").toPath(), dst.toPath(),
+                StandardCopyOption.REPLACE_EXISTING);
+        }
 
         System.out.println("Logo ready from " + image.getName());
     }
