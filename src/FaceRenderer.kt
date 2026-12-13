@@ -32,7 +32,12 @@ object FaceRenderer {
     )
     private val DAYS = arrayOf(
         "اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"
-    )    private val PRAYERS = arrayOf("فجر", "اشراق", "ظہر", "عصر", "مغرب", "عشاء", "طلوع آفتاب")
+    )
+    // آخری لفظ "طلوع آفتاب" ہے (خاص کوڈ میں لکھا ہے تاکہ گڑبڑ نہ ہو)
+    private val PRAYERS = arrayOf(
+        "فجر", "اشراق", "ظہر", "عصر", "مغرب", "عشاء",
+        "\u0637\u0644\u0648\u0639 \u0622\u0641\u062a\u0627\u0628"
+    )
     private const val DIGITS = "۰۱۲۳۴۵۶۷۸۹"
 
     private var nast: Typeface? = null
@@ -99,7 +104,7 @@ object FaceRenderer {
         return Pair(text, size)
     }
 
-    // bold: لکھائی کے گرد باریک کنارہ لگا کر موٹا کرتا ہے
+    // thick: لکھائی کے گرد باریک کنارہ لگا کر موٹا کرتا ہے
     private fun drawCentered(
         c: Canvas, text: String, cx: Float, cy: Float, size: Float,
         color: Int, bold: Boolean, face: Typeface? = null, thick: Float = 0f
@@ -134,7 +139,7 @@ object FaceRenderer {
         return p
     }
 
-    // ہجری تاریخ: ہندسے نستعلیق میں، مہینہ اور ھ پہلے والے فونٹ میں (فونٹ نہیں بدلا)، پورا بیچ میں
+    // ہجری تاریخ: ہندسے نستعلیق میں، مہینہ اور ھ پہلے والے فونٹ میں، پورا بیچ میں
     private fun drawHijri(
         c: Canvas, day: String, month: String, year: String,
         cx: Float, cy: Float, size: Float, color: Int, nf: Typeface
@@ -264,7 +269,7 @@ object FaceRenderer {
         val sec = Color.rgb(245, 211, 114)
 
         // بدلنے کا نشان (◐) نماز کے وقت کے نیچے بیچ میں
-        val ic = 0.865f * sf
+        val ic = 0.835f * sf
         val ir = 0.026f * sf
         p.style = Paint.Style.STROKE
         p.strokeWidth = 2.5f
