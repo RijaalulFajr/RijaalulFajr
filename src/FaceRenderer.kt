@@ -32,8 +32,7 @@ object FaceRenderer {
     )
     private val DAYS = arrayOf(
         "اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"
-    )
-    private val PRAYERS = arrayOf("فجر", "اشراق", "ظہر", "عصر", "مغرب", "عشاء")
+    private val PRAYERS = arrayOf("فجر", "اشراق", "ظہر", "عصر", "مغرب", "عشاء", "طلوع آفتاب")
     private const val DIGITS = "۰۱۲۳۴۵۶۷۸۹"
 
     private var nast: Typeface? = null
