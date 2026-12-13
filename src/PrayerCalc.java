@@ -93,7 +93,8 @@ public final class PrayerCalc {
         st.frac = (t - g[0]) / (g[1] - g[0]);
         st.red = g[1] - t <= g[2];
         int tm = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
-        int[][] np = {{0, fajr}, {1, ishraq}, {2, zuhr}, {3, asr}, {4, maghrib}, {5, isha}};
+        // 6 = طلوع آفتاب (فجر اور اشراق کے بیچ)
+        int[][] np = {{0, fajr}, {6, sunrise}, {1, ishraq}, {2, zuhr}, {3, asr}, {4, maghrib}, {5, isha}};
         int[] pick = np[0];
         for (int[] x : np) {
             if (x[1] > tm) {
