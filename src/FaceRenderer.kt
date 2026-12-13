@@ -32,7 +32,8 @@ object FaceRenderer {
     )
     private val DAYS = arrayOf(
         "اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"
-    private val PRAYERS = arrayOf("فجر", "اشراق", "ظہر", "عصر", "مغرب", "عشاء", "طلوع آفتاب")
+    )
+    private val PRAYERS = arrayOf("فجر", "اشراق", "ظہر", "عصر", "مغرب", "عشاء")
     private const val DIGITS = "۰۱۲۳۴۵۶۷۸۹"
 
     private var nast: Typeface? = null
@@ -264,7 +265,7 @@ object FaceRenderer {
         val sec = Color.rgb(245, 211, 114)
 
         // بدلنے کا نشان (◐) نماز کے وقت کے نیچے بیچ میں
-        val ic = 0.835f * sf
+        val ic = 0.865f * sf
         val ir = 0.026f * sf
         p.style = Paint.Style.STROKE
         p.strokeWidth = 2.5f
