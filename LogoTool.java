@@ -103,7 +103,7 @@ public class LogoTool {
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
 
-        // لوگو نام سے ڈھونڈنا؛ نہ ملے تو کوئی اور تصویر (widget_preview کے علاوہ)
+        // لوگو نام سے ڈھونڈنا؛ نہ ملے تو کوئی اور تصویر (widget_preview اور splash کے علاوہ)
         File image = new File(LOGO_NAME);
         if (!image.isFile()) {
             File[] files = new File(".").listFiles();
@@ -111,7 +111,7 @@ public class LogoTool {
             image = null;
             for (File f : files) {
                 String n = f.getName().toLowerCase();
-                if (f.isFile() && !n.contains("widget_preview")
+                if (f.isFile() && !n.contains("widget_preview") && !n.contains("splash")
                     && (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png"))) {
                     image = f;
                     break;
@@ -205,6 +205,22 @@ public class LogoTool {
         if (!dst.isFile()) {
             Files.copy(new File("res/drawable-nodpi/dial_face.png").toPath(), dst.toPath(),
                 StandardCopyOption.REPLACE_EXISTING);
+        }
+
+        // تعارفی صفحے کی تصویر: ریپو کے مین صفحے سے اٹھا کر صحیح فولڈر میں رکھنا
+        File spSrc = new File("splash.jpg");
+        File spDst = new File("res/drawable-nodpi/splash.jpg");
+        spDst.getParentFile().mkdirs();
+        if (spSrc.isFile()) {
+            Files.copy(spSrc.toPath(), spDst.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } else if (!spDst.isFile()) {
+            // تصویر نہ ملے تو سادہ گہرا سبز پردہ بنے (بلڈ نہ ٹوٹے)
+            BufferedImage plain = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB);
+            Graphics2D pg = plain.createGraphics();
+            pg.setColor(new Color(0x06150F));
+            pg.fillRect(0, 0, 16, 16);
+            pg.dispose();
+            ImageIO.write(plain, "jpg", spDst);
         }
 
         System.out.println("Logo ready from " + image.getName());
