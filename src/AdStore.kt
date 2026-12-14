@@ -25,8 +25,10 @@ object AdStore {
 
     private const val BASE =
         "https://firestore.googleapis.com/v1/projects/rijaal-ul-fajr/databases/(default)/documents/published/"
-    private const val MAX_CHUNKS = 60
+    private const val MAX_CHUNKS = 80
     private const val P = "rjl_ads"
+    // نیا ڈیٹا (رمضان) لانے کے لیے ورژن؛ بڑھانے سے ایک بار پھر ڈاؤنلوڈ ہوتا ہے
+    private const val SCHEMA = 2
 
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
@@ -75,7 +77,24 @@ object AdStore {
         }
     }
 
-    // ایڈمن کے اشتہار Firestore سے لانا (بدلے ہوں تب ہی)
+    // data URL کی تصویر کو JPEG بنا کر فائل میں رکھنا (رمضان کی تصویریں)
+    private fun saveRam(src: String, out: File) {
+        try {
+            if (!src.startsWith("data:")) return
+            val bytes = Base64.decode(src.substring(src.indexOf(',') + 1), Base64.DEFAULT)
+            var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
+            val sc = 720f / maxOf(bmp.width, bmp.height)
+            if (sc < 1f) {
+                bmp = Bitmap.createScaledBitmap(
+                    bmp, (bmp.width * sc).toInt(), (bmp.height * sc).toInt(), true
+                )
+            }
+            FileOutputStream(out).use { o -> bmp.compress(Bitmap.CompressFormat.JPEG, 88, o) }
+        } catch (e: Exception) {
+        }
+    }
+
+    // ایڈمن کا ڈیٹا Firestore سے لانا (بدلا ہو تب ہی)
     fun sync(ctx: Context) {
         val sp = prefs(ctx)
         sp.edit().putLong("checked", System.currentTimeMillis()).apply()
@@ -85,7 +104,7 @@ object AdStore {
                 .getJSONObject("clock").getJSONObject("mapValue").getJSONObject("fields")
             val v = ck.getJSONObject("v").getString("integerValue").toLong()
             val n = ck.getJSONObject("n").getString("integerValue").toInt()
-            if (v == sp.getLong("v", 0L)) return
+            if (v == sp.getLong("v", 0L) && sp.getInt("schema", 0) == SCHEMA) return
             if (n > MAX_CHUNKS) return
 
             val sb = StringBuilder()
@@ -132,14 +151,26 @@ object AdStore {
                         .put("e", parseMs(item.opt("endDate")?.toString()))
                 )
             }
+
+            // رمضان: سحری اور افطار کی تصویریں
+            val rdir = File(ctx.filesDir, "ram")
+            rdir.mkdirs()
+            rdir.listFiles()?.forEach { it.delete() }
+            saveRam(root.optString("ramadanSehri", ""), File(rdir, "s.jpg"))
+            saveRam(root.optString("ramadanIftar", ""), File(rdir, "i.jpg"))
+
             val interval = maxOf(10, root.optInt("adIntervalSec", 120))
             sp.edit()
                 .putLong("v", v)
+                .putInt("schema", SCHEMA)
                 .putString("meta", meta.toString())
                 .putInt("interval", interval)
                 .putLong("until", 0L)
                 .putInt("idx", 0)
                 .putLong("next", System.currentTimeMillis() + interval * 1000L)
+                .putString("ramDays", (root.optJSONArray("ramadanDays") ?: JSONArray()).toString())
+                .putInt("ramSeh", root.optInt("ramSeh", 60))
+                .putInt("ramIft", root.optInt("ramIft", 120))
                 .apply()
         } catch (e: Exception) {
         }
