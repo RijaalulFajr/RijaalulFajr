@@ -6,15 +6,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.GeolocationPermissions
@@ -26,8 +23,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -39,20 +34,11 @@ class MainActivity : Activity() {
     // ایپ باہر رہنے کے بعد اتنی دیر گزرے تو صفحہ دوبارہ لوڈ ہو (آدھا گھنٹہ)
     private val RELOAD_AFTER_MS = 30 * 60 * 1000L
 
-    // ---------- تعارفی صفحہ (یہاں لکھائی بدلیں) ----------
-    private val SPLASH_TITLE = "رجال الفجر"
-    private val SPLASH_LINES = arrayOf(
-        "یہاں اپنے ادارے کے بارے میں پہلی بات لکھیں",
-        "یہاں دوسری بات لکھیں"
-    )
-    private val SPLASH_FOOTER = "جملہ حقوق محفوظ ہیں © رجال الفجر"
+    // تعارفی صفحہ کتنی دیر رہے (کم از کم / زیادہ سے زیادہ)
     private val SPLASH_MIN_MS = 2500L
     private val SPLASH_MAX_MS = 7000L
-    // -------------------------------------------------------
 
     private val BG = Color.parseColor("#06150F")
-    private val GOLD = Color.parseColor("#F5D372")
-    private val CREAM = Color.parseColor("#FFF6D1")
 
     private lateinit var root: FrameLayout
     private lateinit var webView: WebView
@@ -118,80 +104,20 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
-    private fun nastFont(): Typeface {
-        return try {
-            resources.getFont(R.font.nastaleeq)
-        } catch (e: Exception) {
-            Typeface.DEFAULT
-        }
-    }
-
-    private fun tv(text: String, sp: Float, color: Int, face: Typeface): TextView {
-        val t = TextView(this)
-        t.text = text
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-        t.setTextColor(color)
-        t.typeface = face
-        t.gravity = Gravity.CENTER
-        t.setLineSpacing(0f, 1.3f)
-        return t
-    }
-
+    // تعارفی صفحہ: پوری تصویر (res/drawable-nodpi/splash.jpg)
     private fun buildSplash(): View {
-        val face = nastFont()
         val box = FrameLayout(this)
         box.setBackgroundColor(BG)
         box.isClickable = true
-
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        col.gravity = Gravity.CENTER
-        col.setPadding(dp(32), dp(32), dp(32), dp(32))
-
-        val logo = ImageView(this)
-        logo.setImageResource(R.mipmap.ic_launcher)
-        col.addView(logo, LinearLayout.LayoutParams(dp(130), dp(130)))
-
-        val title = tv(SPLASH_TITLE, 36f, GOLD, face)
-        val tlp = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        tlp.topMargin = dp(18)
-        col.addView(title, tlp)
-
-        val line = View(this)
-        line.setBackgroundColor(GOLD)
-        val llp = LinearLayout.LayoutParams(dp(90), dp(2))
-        llp.topMargin = dp(14)
-        llp.bottomMargin = dp(14)
-        col.addView(line, llp)
-
-        for (s in SPLASH_LINES) {
-            val t = tv(s, 20f, CREAM, face)
-            val lp = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            lp.topMargin = dp(8)
-            col.addView(t, lp)
-        }
-
+        val img = ImageView(this)
+        img.scaleType = ImageView.ScaleType.FIT_CENTER
+        img.setImageResource(R.drawable.splash)
         box.addView(
-            col,
+            img,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-
-        val footer = tv(SPLASH_FOOTER, 14f, GOLD, face)
-        val flp = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        flp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        flp.bottomMargin = dp(28)
-        box.addView(footer, flp)
-
         return box
     }
 
