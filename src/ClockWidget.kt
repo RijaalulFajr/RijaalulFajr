@@ -7,8 +7,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import java.util.Calendar
 
 class ClockWidget : AppWidgetProvider() {
 
@@ -42,13 +45,21 @@ class ClockWidget : AppWidgetProvider() {
             ACTION_TOGGLE -> {
                 val prefs = context.getSharedPreferences("rjl", Context.MODE_PRIVATE)
                 val cur = prefs.getString("mode", "analog")
-                prefs.edit()
-                    .putString("mode", if (cur == "digital") "analog" else "digital")
-                    .apply()
+                if (cur == "digital") {
+                    // اینالاگ ← ڈیجیٹل ← رمضان ← اینالاگ
+                    prefs.edit().putString("mode", "analog").apply()
+                    RamStore.startForce(context)
+                } else {
+                    prefs.edit().putString("mode", "digital").apply()
+                }
                 refresh(context)
             }
             ACTION_AD_DISMISS -> {
                 AdStore.dismiss(context)
+                refresh(context)
+            }
+            ACTION_RAM_DISMISS -> {
+                RamStore.dismiss(context)
                 refresh(context)
             }
         }
@@ -58,6 +69,7 @@ class ClockWidget : AppWidgetProvider() {
         const val ACTION_TICK = "com.rijaalulfajr.app.WIDGET_TICK"
         const val ACTION_TOGGLE = "com.rijaalulfajr.app.WIDGET_TOGGLE"
         const val ACTION_AD_DISMISS = "com.rijaalulfajr.app.WIDGET_AD_DISMISS"
+        const val ACTION_RAM_DISMISS = "com.rijaalulfajr.app.WIDGET_RAM_DISMISS"
 
         private fun tickIntent(context: Context): PendingIntent {
             val i = Intent(context, ClockWidget::class.java).setAction(ACTION_TICK)
@@ -83,6 +95,14 @@ class ClockWidget : AppWidgetProvider() {
             )
         }
 
+        private fun ramDismissIntent(context: Context): PendingIntent {
+            val i = Intent(context, ClockWidget::class.java).setAction(ACTION_RAM_DISMISS)
+            return PendingIntent.getBroadcast(
+                context, 12, i,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
         fun schedule(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val next = (System.currentTimeMillis() / 60000L + 1) * 60000L + 500L
@@ -95,10 +115,19 @@ class ClockWidget : AppWidgetProvider() {
 
         // اشتہار ختم ہونے کے وقت گھڑی واپس لانے کا الارم
         fun scheduleAt(context: Context, at: Long) {
+            alarmAt(context, 9, at)
+        }
+
+        // رمضان صفحے کی تبدیلی (شروع، ختم، واپسی) کا الارم
+        fun scheduleRamAt(context: Context, at: Long) {
+            alarmAt(context, 11, at)
+        }
+
+        private fun alarmAt(context: Context, code: Int, at: Long) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val i = Intent(context, ClockWidget::class.java).setAction(ACTION_TICK)
             val pi = PendingIntent.getBroadcast(
-                context, 9, i,
+                context, code, i,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             try {
@@ -108,7 +137,7 @@ class ClockWidget : AppWidgetProvider() {
             }
         }
 
-        // ہر 15 منٹ بعد ایڈمن کے اشتہار دیکھنا (بدلے ہوں تو ہی ڈاؤنلوڈ)
+        // ہر 15 منٹ بعد ایڈمن کا ڈیٹا دیکھنا (بدلا ہو تو ہی ڈاؤنلوڈ)
         private fun trySync(context: Context) {
             val sp = context.getSharedPreferences("rjl_ads", Context.MODE_PRIVATE)
             if (System.currentTimeMillis() - sp.getLong("checked", 0L) < 15 * 60 * 1000L) return
@@ -128,18 +157,41 @@ class ClockWidget : AppWidgetProvider() {
         }
 
         private fun draw(context: Context, mgr: AppWidgetManager, ids: IntArray) {
-            val bmp = FaceRenderer.render(context)
             val prefs = context.getSharedPreferences("rjl", Context.MODE_PRIVATE)
             val digital = prefs.getString("mode", "analog") == "digital"
-            val adIdx = AdStore.tick(context)
+
+            val now = Calendar.getInstance()
+            val ram = RamStore.state(context, now)
+            // رمضان صفحہ چل رہا ہو تو اشتہار نہیں آئے گا
+            val adIdx = if (ram == null) AdStore.tick(context) else -1
+            val bmp = if (ram == null) FaceRenderer.render(context) else null
             val adBmp = if (adIdx >= 0) AdStore.bitmap(context, adIdx) else null
+            val ramBmp = if (ram != null) RamStore.bitmap(context, ram) else null
+
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_clock)
-                views.setImageViewBitmap(R.id.face, bmp)
+                if (bmp != null) views.setImageViewBitmap(R.id.face, bmp)
                 views.setViewVisibility(
                     R.id.analog,
-                    if (digital) View.GONE else View.VISIBLE
+                    if (digital || ram != null) View.GONE else View.VISIBLE
                 )
+
+                if (ram != null && ramBmp != null) {
+                    views.setImageViewBitmap(R.id.ram_bg, ramBmp)
+                    views.setViewVisibility(R.id.ram, View.VISIBLE)
+                    views.setTextColor(R.id.ram_chrono, Color.rgb(255, 224, 130))
+                    views.setChronometerCountDown(R.id.ram_chrono, true)
+                    views.setChronometer(
+                        R.id.ram_chrono,
+                        SystemClock.elapsedRealtime() + ram.leftMs,
+                        null,
+                        true
+                    )
+                    views.setOnClickPendingIntent(R.id.ram, ramDismissIntent(context))
+                } else {
+                    views.setViewVisibility(R.id.ram, View.GONE)
+                }
+
                 if (adBmp != null) {
                     views.setImageViewBitmap(R.id.ad, adBmp)
                     views.setViewVisibility(R.id.ad, View.VISIBLE)
@@ -147,6 +199,7 @@ class ClockWidget : AppWidgetProvider() {
                 } else {
                     views.setViewVisibility(R.id.ad, View.GONE)
                 }
+
                 val open = Intent(context, MainActivity::class.java)
                 val pi = PendingIntent.getActivity(
                     context, 0, open,
@@ -156,6 +209,7 @@ class ClockWidget : AppWidgetProvider() {
                 views.setOnClickPendingIntent(R.id.toggle, toggleIntent(context))
                 mgr.updateAppWidget(id, views)
             }
+            RamStore.scheduleNext(context)
         }
     }
 }
