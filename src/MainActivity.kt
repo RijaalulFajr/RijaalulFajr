@@ -276,20 +276,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // صفحہ اسکرین سے چوڑا ہو تو دائیں بائیں ہلنا بند
-    private fun lockHorizontal() {
-        try {
-            webView.evaluateJavascript(
-                "(function(){try{var d=document.documentElement,b=document.body;" +
-                    "d.style.overflowX='hidden';b.style.overflowX='hidden';" +
-                    "d.style.maxWidth='100%';d.style.overscrollBehavior='none';" +
-                    "b.style.overscrollBehavior='none'}catch(e){}})()",
-                null
-            )
-        } catch (e: Exception) {
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -306,11 +292,6 @@ class MainActivity : Activity() {
 
         webView = WebView(this)
         webView.setBackgroundColor(BG)
-        webView.overScrollMode = View.OVER_SCROLL_NEVER
-        webView.isHorizontalScrollBarEnabled = false
-        webView.setOnScrollChangeListener { v, scrollX, scrollY, _, _ ->
-            if (scrollX != 0) v.scrollTo(0, scrollY)
-        }
 
         val s = webView.settings
         s.javaScriptEnabled = true
@@ -336,7 +317,6 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 pageLoaded = true
-                lockHorizontal()
                 saveGeo()
                 saveMakruh()
             }
