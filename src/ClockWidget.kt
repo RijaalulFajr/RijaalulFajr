@@ -20,6 +20,8 @@ class ClockWidget : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        context.getSharedPreferences("rjl", Context.MODE_PRIVATE)
+            .edit().putBoolean("ram_shown", false).apply()
         draw(context, appWidgetManager, appWidgetIds)
         schedule(context)
         trySync(context)
@@ -162,11 +164,13 @@ class ClockWidget : AppWidgetProvider() {
 
             val now = Calendar.getInstance()
             val ram = RamStore.state(context, now)
-            // رمضان صفحہ چل رہا ہو تو اشتہار نہیں آئے گا
-            val adIdx = if (ram == null) AdStore.tick(context) else -1
+            // رمضان کی کھڑکی میں اشتہار نہیں آئے گا
+            val adIdx = if (ram == null && !RamStore.inWindow(context, now)) AdStore.tick(context) else -1
             val bmp = if (ram == null) FaceRenderer.render(context) else null
             val adBmp = if (adIdx >= 0) AdStore.bitmap(context, adIdx) else null
             val ramBmp = if (ram != null) RamStore.bitmap(context, ram) else null
+            val ramOn = ram != null && ramBmp != null
+            val ramChanged = ramOn != prefs.getBoolean("ram_shown", false)
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_clock)
@@ -177,19 +181,20 @@ class ClockWidget : AppWidgetProvider() {
                 )
 
                 if (ram != null && ramBmp != null) {
+                    val has = ram.msg.isNotEmpty()
                     views.setImageViewBitmap(R.id.ram_bg, ramBmp)
-                    views.setViewVisibility(R.id.ram, View.VISIBLE)
-                    views.setTextColor(R.id.ram_chrono, Color.rgb(255, 224, 130))
-                    views.setChronometerCountDown(R.id.ram_chrono, true)
-                    views.setChronometer(
-                        R.id.ram_chrono,
-                        SystemClock.elapsedRealtime() + ram.leftMs,
-                        null,
-                        true
-                    )
-                    views.setOnClickPendingIntent(R.id.ram, ramDismissIntent(context))
+                    views.setViewVisibility(R.id.ram_a, if (has) View.VISIBLE else View.GONE)
+                    views.setViewVisibility(R.id.ram_b, if (has) View.GONE else View.VISIBLE)
+                    val base = SystemClock.elapsedRealtime() + ram.leftMs
+                    for (cid in intArrayOf(R.id.ram_chrono, R.id.ram_chrono_big)) {
+                        views.setTextColor(cid, Color.rgb(255, 224, 130))
+                        views.setChronometerCountDown(cid, true)
+                        views.setChronometer(cid, base, null, true)
+                    }
+                    views.setOnClickPendingIntent(R.id.ram_page, ramDismissIntent(context))
+                    if (ramChanged) views.setDisplayedChild(R.id.ram, 1)
                 } else {
-                    views.setViewVisibility(R.id.ram, View.GONE)
+                    if (ramChanged) views.setDisplayedChild(R.id.ram, 0)
                 }
 
                 if (adBmp != null) {
@@ -209,6 +214,7 @@ class ClockWidget : AppWidgetProvider() {
                 views.setOnClickPendingIntent(R.id.toggle, toggleIntent(context))
                 mgr.updateAppWidget(id, views)
             }
+            prefs.edit().putBoolean("ram_shown", ramOn).apply()
             RamStore.scheduleNext(context)
         }
     }
