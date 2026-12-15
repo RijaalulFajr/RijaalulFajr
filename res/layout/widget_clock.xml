@@ -60,66 +60,129 @@
             android:layout_weight="0.12" />
     </LinearLayout>
 
-    <FrameLayout
+    <ViewFlipper
         android:id="@+id/ram"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:visibility="gone">
+        android:autoStart="false"
+        android:inAnimation="@anim/flip_in"
+        android:outAnimation="@anim/flip_out">
 
-        <ImageView
-            android:id="@+id/ram_bg"
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="fitCenter" />
+            android:layout_height="match_parent" />
 
-        <LinearLayout
+        <FrameLayout
+            android:id="@+id/ram_page"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:weightSum="1">
+            android:layout_height="match_parent">
 
-            <FrameLayout
+            <ImageView
+                android:id="@+id/ram_bg"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="0.52" />
+                android:layout_height="match_parent"
+                android:scaleType="fitCenter" />
 
             <LinearLayout
+                android:id="@+id/ram_a"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="0.22"
-                android:orientation="horizontal"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
                 android:weightSum="1">
 
                 <FrameLayout
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="0.2" />
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="0.62" />
 
-                <Chronometer
-                    android:id="@+id/ram_chrono"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="0.6"
-                    android:autoSizeMaxTextSize="60sp"
-                    android:autoSizeMinTextSize="10sp"
-                    android:autoSizeTextType="uniform"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:textColor="#FFE082"
-                    android:textStyle="bold" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="0.22"
+                    android:orientation="horizontal"
+                    android:weightSum="1">
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.2" />
+
+                    <Chronometer
+                        android:id="@+id/ram_chrono"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.6"
+                        android:autoSizeMaxTextSize="60sp"
+                        android:autoSizeMinTextSize="10sp"
+                        android:autoSizeTextType="uniform"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:textColor="#FFE082"
+                        android:textStyle="bold" />
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.2" />
+                </LinearLayout>
 
                 <FrameLayout
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="0.2" />
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="0.16" />
             </LinearLayout>
 
-            <FrameLayout
+            <LinearLayout
+                android:id="@+id/ram_b"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="0.26" />
-        </LinearLayout>
-    </FrameLayout>
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone"
+                android:weightSum="1">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="0.56" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="0.28"
+                    android:orientation="horizontal"
+                    android:weightSum="1">
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.15" />
+
+                    <Chronometer
+                        android:id="@+id/ram_chrono_big"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.7"
+                        android:autoSizeMaxTextSize="90sp"
+                        android:autoSizeMinTextSize="10sp"
+                        android:autoSizeTextType="uniform"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:textColor="#FFE082"
+                        android:textStyle="bold" />
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.15" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="0.16" />
+            </LinearLayout>
+        </FrameLayout>
+    </ViewFlipper>
 
     <ImageView
         android:id="@+id/ad"
