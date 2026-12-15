@@ -227,10 +227,10 @@ class ClockWidget : AppWidgetProvider() {
                     }
                     // گنتی کا سائز ہمیشہ ایک: گول کے ناپ کے حساب سے
                     views.setTextViewTextSize(
-                        R.id.ram_chrono, TypedValue.COMPLEX_UNIT_PX, sq[2] * 0.15f
+                        R.id.ram_chrono, TypedValue.COMPLEX_UNIT_PX, sq[2] * 0.125f
                     )
                     views.setTextViewTextSize(
-                        R.id.ram_chrono_big, TypedValue.COMPLEX_UNIT_PX, sq[2] * 0.19f
+                        R.id.ram_chrono_big, TypedValue.COMPLEX_UNIT_PX, sq[2] * 0.16f
                     )
                     views.setOnClickPendingIntent(R.id.ram, ramDismissIntent(context))
                 } else {
