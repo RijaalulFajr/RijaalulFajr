@@ -58,11 +58,19 @@ tasks.register('prepareFont') {
     doLast {
         def dir = file('res/font')
         dir.mkdirs()
-        def out = new File(dir, 'nastaleeq.ttf')
-        if (!out.exists() || out.length() == 0) {
-            def url = 'https://raw.githubusercontent.com/RijaalulFajr/Hisnul-almuslim/main/Jameel%20Noori%20Nastaleeq%20Regular.ttf'
-            new URL(url).withInputStream { input ->
-                out.withOutputStream { os -> os << input }
+        def fonts = [
+            'nastaleeq.ttf'    : 'Jameel%20Noori%20Nastaleeq%20Regular.ttf',
+            'aslam.ttf'        : 'Aslam%20-%20%5BUrduFonts.com%5D.ttf',
+            'amiri_quran.ttf'  : 'AmiriQuran-Regular.ttf',
+            'scheherazade.ttf' : 'ScheherazadeNew-Regular.ttf'
+        ]
+        fonts.each { name, remote ->
+            def out = new File(dir, name)
+            if (!out.exists() || out.length() == 0) {
+                def url = 'https://raw.githubusercontent.com/RijaalulFajr/Hisnul-almuslim/main/' + remote
+                new URL(url).withInputStream { input ->
+                    out.withOutputStream { os -> os << input }
+                }
             }
         }
     }
