@@ -28,7 +28,7 @@ object AdStore {
     private const val MAX_CHUNKS = 80
     private const val P = "rjl_ads"
     // نیا ڈیٹا (رمضان) لانے کے لیے ورژن؛ بڑھانے سے ایک بار پھر ڈاؤنلوڈ ہوتا ہے
-    private const val SCHEMA = 2
+    private const val SCHEMA = 3
 
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
@@ -171,6 +171,9 @@ object AdStore {
                 .putString("ramDays", (root.optJSONArray("ramadanDays") ?: JSONArray()).toString())
                 .putInt("ramSeh", root.optInt("ramSeh", 60))
                 .putInt("ramIft", root.optInt("ramIft", 120))
+                .putInt("ramShow", root.optInt("ramShowSec", 60))
+                .putInt("ramGap", root.optInt("ramGapMin", 10))
+                .putString("ramMsgs", (root.optJSONArray("ramMsgs") ?: JSONArray()).toString())
                 .apply()
         } catch (e: Exception) {
         }
