@@ -7,8 +7,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Bundle
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import java.util.Calendar
@@ -20,11 +23,19 @@ class ClockWidget : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        context.getSharedPreferences("rjl", Context.MODE_PRIVATE)
-            .edit().putBoolean("ram_shown", false).apply()
         draw(context, appWidgetManager, appWidgetIds)
         schedule(context)
         trySync(context)
+    }
+
+    // ویجیٹ بڑا چھوٹا کرنے پر سب کچھ دوبارہ گول کے حساب سے لگے
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        draw(context, appWidgetManager, intArrayOf(appWidgetId))
     }
 
     override fun onEnabled(context: Context) {
@@ -158,6 +169,26 @@ class ClockWidget : AppWidgetProvider() {
             if (ids.isNotEmpty()) draw(context, mgr, ids)
         }
 
+        // ویجیٹ کی چوکور جگہ: [دائیں بائیں خالی، اوپر نیچے خالی، چوکور کا ضلع] پکسل میں
+        private fun squareOf(context: Context, mgr: AppWidgetManager, id: Int): IntArray {
+            val d = context.resources.displayMetrics.density
+            val o = mgr.getAppWidgetOptions(id)
+            val port = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+            val wDp = if (port) o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            else o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+            val hDp = if (port) o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+            else o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+            if (wDp <= 0 || hDp <= 0) return intArrayOf(0, 0, (300f * d).toInt())
+            val cw = (wDp - 4) * d
+            val ch = (hDp - 4) * d
+            val side = minOf(cw, ch)
+            return intArrayOf(
+                ((cw - side) / 2f).toInt(),
+                ((ch - side) / 2f).toInt(),
+                side.toInt()
+            )
+        }
+
         private fun draw(context: Context, mgr: AppWidgetManager, ids: IntArray) {
             val prefs = context.getSharedPreferences("rjl", Context.MODE_PRIVATE)
             val digital = prefs.getString("mode", "analog") == "digital"
@@ -169,11 +200,13 @@ class ClockWidget : AppWidgetProvider() {
             val bmp = if (ram == null) FaceRenderer.render(context) else null
             val adBmp = if (adIdx >= 0) AdStore.bitmap(context, adIdx) else null
             val ramBmp = if (ram != null) RamStore.bitmap(context, ram) else null
-            val ramOn = ram != null && ramBmp != null
-            val ramChanged = ramOn != prefs.getBoolean("ram_shown", false)
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_clock)
+                val sq = squareOf(context, mgr, id)
+                views.setViewPadding(R.id.ctl, sq[0], sq[1], sq[0], sq[1])
+                views.setViewPadding(R.id.ram_sq, sq[0], sq[1], sq[0], sq[1])
+
                 if (bmp != null) views.setImageViewBitmap(R.id.face, bmp)
                 views.setViewVisibility(
                     R.id.analog,
@@ -183,6 +216,7 @@ class ClockWidget : AppWidgetProvider() {
                 if (ram != null && ramBmp != null) {
                     val has = ram.msg.isNotEmpty()
                     views.setImageViewBitmap(R.id.ram_bg, ramBmp)
+                    views.setViewVisibility(R.id.ram, View.VISIBLE)
                     views.setViewVisibility(R.id.ram_a, if (has) View.VISIBLE else View.GONE)
                     views.setViewVisibility(R.id.ram_b, if (has) View.GONE else View.VISIBLE)
                     val base = SystemClock.elapsedRealtime() + ram.leftMs
@@ -191,10 +225,16 @@ class ClockWidget : AppWidgetProvider() {
                         views.setChronometerCountDown(cid, true)
                         views.setChronometer(cid, base, null, true)
                     }
-                    views.setOnClickPendingIntent(R.id.ram_page, ramDismissIntent(context))
-                    if (ramChanged) views.setDisplayedChild(R.id.ram, 1)
+                    // گنتی کا سائز ہمیشہ ایک: گول کے ناپ کے حساب سے
+                    views.setTextViewTextSize(
+                        R.id.ram_chrono, TypedValue.COMPLEX_UNIT_PX, sq[2] * 0.15f
+                    )
+                    views.setTextViewTextSize(
+                        R.id.ram_chrono_big, TypedValue.COMPLEX_UNIT_PX, sq[2] * 0.19f
+                    )
+                    views.setOnClickPendingIntent(R.id.ram, ramDismissIntent(context))
                 } else {
-                    if (ramChanged) views.setDisplayedChild(R.id.ram, 0)
+                    views.setViewVisibility(R.id.ram, View.GONE)
                 }
 
                 if (adBmp != null) {
@@ -214,7 +254,6 @@ class ClockWidget : AppWidgetProvider() {
                 views.setOnClickPendingIntent(R.id.toggle, toggleIntent(context))
                 mgr.updateAppWidget(id, views)
             }
-            prefs.edit().putBoolean("ram_shown", ramOn).apply()
             RamStore.scheduleNext(context)
         }
     }
