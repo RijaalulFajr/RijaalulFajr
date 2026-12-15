@@ -22,7 +22,9 @@ jobs:
 
       - run: gradle assembleDebug
 
+      - run: mv build/outputs/apk/debug/*.apk build/outputs/apk/debug/RijaalulFajr.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: build/outputs/apk/debug/*.apk
+          path: build/outputs/apk/debug/RijaalulFajr.apk
