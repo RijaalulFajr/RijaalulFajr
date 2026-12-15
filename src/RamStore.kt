@@ -26,27 +26,61 @@ object RamStore {
         val atMin: Int,
         val leftMs: Long,
         val forced: Boolean,
+        val msgS: String,
+        val msgB: String
+    ) {
         val msg: String
-    )
+            get() = if (msgS.isNotEmpty() && msgB.isNotEmpty()) msgB + "\n" + msgS else msgS + msgB
+    }
 
     private class Win(val type: Char, val startSec: Int, val endSec: Int)
+
+    private class Ln(val s: String, val face: Typeface)
 
     private const val P = "rjl_ads"
     private const val HOLD_MS = 15000L
     private const val FORCE_MS = 30000L
 
     private var nast: Typeface? = null
+    private var aslam: Typeface? = null
+    private var amiri: Typeface? = null
+    private var sche: Typeface? = null
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
 
-    private fun font(ctx: Context): Typeface {
-        nast?.let { return it }
-        val t = try {
-            ctx.resources.getFont(R.font.nastaleeq)
+    private fun load(ctx: Context, id: Int): Typeface {
+        return try {
+            ctx.resources.getFont(id)
         } catch (e: Exception) {
             Typeface.DEFAULT
         }
+    }
+
+    private fun font(ctx: Context): Typeface {
+        nast?.let { return it }
+        val t = load(ctx, R.font.nastaleeq)
         nast = t
+        return t
+    }
+
+    private fun fontAslam(ctx: Context): Typeface {
+        aslam?.let { return it }
+        val t = load(ctx, R.font.aslam)
+        aslam = t
+        return t
+    }
+
+    private fun fontAmiri(ctx: Context): Typeface {
+        amiri?.let { return it }
+        val t = load(ctx, R.font.amiri_quran)
+        amiri = t
+        return t
+    }
+
+    private fun fontSche(ctx: Context): Typeface {
+        sche?.let { return it }
+        val t = load(ctx, R.font.scheherazade)
+        sche = t
         return t
     }
 
@@ -152,8 +186,8 @@ object RamStore {
         return b ?: c ?: ""
     }
 
-    // بیچ والا پیغام (سحری/افطار کا، پھر سب کا)۔ کچھ نہ ہو تو خالی
-    private fun message(ctx: Context, now: Calendar, type: Char): String {
+    // پہلا: سحری/افطار کا پیغام (روزے کی دعا)، دوسرا: سب کا پیغام (عشرے کی دعا)۔ کچھ نہ ہو تو خالی
+    private fun message(ctx: Context, now: Calendar, type: Char): Pair<String, String> {
         val arr = try {
             JSONArray(sp(ctx).getString("ramMsgs", "[]"))
         } catch (e: Exception) {
@@ -162,7 +196,7 @@ object RamStore {
         val ymd = ymdOf(now)
         val m1 = pickMsg(arr, ymd, type.toString()).trim()
         val m2 = pickMsg(arr, ymd, "both").trim()
-        return if (m1.isNotEmpty() && m2.isNotEmpty()) m1 + "\n" + m2 else m1 + m2
+        return Pair(m1, m2)
     }
 
     // کیا ابھی ایڈمن کی لگائی تاریخ اور آخری منٹوں کی کھڑکی کے اندر ہیں؟ (اشتہار روکنے کے لیے)
@@ -200,7 +234,8 @@ object RamStore {
             }
             var left = (at * 60 - sec).toLong() * 1000L - ms
             if (left < 0) left += 86400000L
-            return State(type, at, left, true, message(ctx, now, type))
+            val m = message(ctx, now, type)
+            return State(type, at, left, true, m.first, m.second)
         }
 
         if (!inRange(ctx, now)) return null
@@ -208,7 +243,8 @@ object RamStore {
             if (sec >= w.startSec && sec < w.endSec) {
                 if (pulseEndSec(ctx, w, sec) < 0) return null
                 val left = (w.endSec - sec).toLong() * 1000L - ms
-                return State(w.type, w.endSec / 60, left, false, message(ctx, now, w.type))
+                val m = message(ctx, now, w.type)
+                return State(w.type, w.endSec / 60, left, false, m.first, m.second)
             }
         }
         return null
@@ -306,39 +342,92 @@ object RamStore {
         c.drawText(s, cx, cy - (fm.ascent + fm.descent) / 2f, p)
     }
 
-    // بیچ کی جگہ میں پیغام: لمبا ہو تو حروف خود چھوٹے ہو کر سما جاتے ہیں
-    private fun drawMsg(c: Canvas, msg: String, sf: Float, face: Typeface) {
-        val l = 0.12f * sf
-        val r = 0.88f * sf
-        val top = 0.34f * sf
-        val bot = 0.565f * sf
+    // سطر میں اعراب (زبر زیر پیش وغیرہ) ہیں؟ ہوں تو عربی فونٹ، ورنہ نستعلیق
+    private fun hasMark(s: String): Boolean {
+        for (ch in s) {
+            val c = ch.code
+            if ((c in 0x064B..0x0652) || c == 0x0670 || (c in 0x06D6..0x06ED)) return true
+        }
+        return false
+    }
+
+    private fun addLines(out: ArrayList<Ln>, s: String, arabic: Typeface, urdu: Typeface) {
+        for (l in s.split("\n")) {
+            val t = l.trim()
+            if (t.isEmpty()) continue
+            out.add(Ln(t, if (hasMark(t)) arabic else urdu))
+        }
+    }
+
+    // بیچ کی جگہ میں دعائیں: بڑی، موٹی، کالے کنارے کے ساتھ۔ لمبی ہوں تو خود چھوٹی ہو کر سما جاتی ہیں
+    private fun drawMsg(c: Canvas, lines: ArrayList<Ln>, sf: Float) {
+        if (lines.isEmpty()) return
+        val l = 0.09f * sf
+        val r = 0.91f * sf
+        val top = 0.335f * sf
+        val bot = 0.60f * sf
         val w = (r - l).toInt()
         val hBox = bot - top
-        val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
-        p.color = Color.rgb(255, 246, 209)
-        p.typeface = face
 
-        fun build(sz: Float): StaticLayout {
-            p.textSize = sz
-            p.setShadowLayer(sz * 0.18f, 0f, sz * 0.06f, Color.argb(235, 0, 0, 0))
-            return StaticLayout.Builder.obtain(msg, 0, msg.length, p, w)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setIncludePad(false)
-                .build()
+        val paints = ArrayList<TextPaint>()
+        for (ln in lines) {
+            val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
+            p.typeface = ln.face
+            p.strokeJoin = Paint.Join.ROUND
+            paints.add(p)
         }
 
-        var size = 0.075f * sf
-        val minS = 0.026f * sf
-        var lay = build(size)
-        while (lay.height > hBox && size > minS) {
+        fun build(sz: Float): ArrayList<StaticLayout> {
+            val out = ArrayList<StaticLayout>()
+            for (i in lines.indices) {
+                val p = paints[i]
+                p.textSize = sz
+                val s = lines[i].s
+                out.add(
+                    StaticLayout.Builder.obtain(s, 0, s.length, p, w)
+                        .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                        .setIncludePad(false)
+                        .setLineSpacing(0f, 0.95f)
+                        .build()
+                )
+            }
+            return out
+        }
+
+        fun total(ls: ArrayList<StaticLayout>): Int {
+            var t = 0
+            for (x in ls) t += x.height
+            return t
+        }
+
+        var size = 0.09f * sf
+        val minS = 0.03f * sf
+        var lays = build(size)
+        while (total(lays) > hBox && size > minS) {
             size -= 0.003f * sf
-            lay = build(size)
+            lays = build(size)
         }
+
         c.save()
-        c.clipRect(l, top, r, bot)
-        val y = if (lay.height < hBox) top + (hBox - lay.height) / 2f else top
-        c.translate(l, y)
-        lay.draw(c)
+        c.clipRect(l - 8f, top - 8f, r + 8f, bot + 8f)
+        var y = top + maxOf(0f, (hBox - total(lays)) / 2f)
+        for (lay in lays) {
+            c.save()
+            c.translate(l, y)
+            val p = lay.paint
+            // پہلے کالا کنارہ
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = size * 0.22f
+            p.color = Color.BLACK
+            lay.draw(c)
+            // پھر سفید موٹی لکھائی
+            p.style = Paint.Style.FILL_AND_STROKE
+            p.strokeWidth = size * 0.035f
+            p.color = Color.WHITE
+            lay.draw(c)
+            c.restore()
+            y += lay.height
+        }
         c.restore()
     }
 
@@ -351,6 +440,7 @@ object RamStore {
         val cv = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val nf = font(ctx)
+        val af = fontAslam(ctx)
 
         var drawn = false
         val f = File(File(ctx.filesDir, "ram"), if (st.type == 's') "s.jpg" else "i.jpg")
@@ -400,14 +490,18 @@ object RamStore {
         val cream = Color.rgb(255, 246, 209)
         val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
         if (st.msg.isNotEmpty()) {
-            text(cv, title, c0, 0.16f * sf, 0.10f * sf, gold, nf, 0.03f)
+            text(cv, title, c0, 0.16f * sf, 0.10f * sf, gold, af, 0.02f)
             text(cv, f12(st.atMin), c0, 0.27f * sf, 0.13f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
-            drawMsg(cv, st.msg, sf, nf)
-            text(cv, "باقی وقت", c0, 0.605f * sf, 0.05f * sf, gold, nf, 0.03f)
+            // اوپر عشرے کی دعا، نیچے روزے کی دعا
+            val lines = ArrayList<Ln>()
+            addLines(lines, st.msgB, fontSche(ctx), nf)
+            addLines(lines, st.msgS, fontAmiri(ctx), nf)
+            drawMsg(cv, lines, sf)
+            text(cv, "باقی وقت", c0, 0.635f * sf, 0.055f * sf, gold, af, 0.02f)
         } else {
-            text(cv, title, c0, 0.20f * sf, 0.105f * sf, gold, nf, 0.03f)
+            text(cv, title, c0, 0.20f * sf, 0.105f * sf, gold, af, 0.02f)
             text(cv, f12(st.atMin), c0, 0.355f * sf, 0.17f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
-            text(cv, "باقی وقت", c0, 0.52f * sf, 0.06f * sf, gold, nf, 0.03f)
+            text(cv, "باقی وقت", c0, 0.52f * sf, 0.06f * sf, gold, af, 0.02f)
         }
         return bmp
     }
