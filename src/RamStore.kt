@@ -323,10 +323,27 @@ object RamStore {
         }
     }
 
+    // نام، وقت اور "باقی وقت": پہلے ہلکا کالا کنارہ، پھر رنگین لکھائی
     private fun text(
         c: Canvas, s: String, cx: Float, cy: Float, size: Float,
         color: Int, face: Typeface, thick: Float
     ) {
+        val fm0 = Paint()
+        fm0.textSize = size
+        fm0.typeface = face
+        val fm = fm0.fontMetrics
+        val y = cy - (fm.ascent + fm.descent) / 2f
+
+        val o = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        o.textSize = size
+        o.textAlign = Paint.Align.CENTER
+        o.typeface = face
+        o.style = Paint.Style.STROKE
+        o.strokeJoin = Paint.Join.ROUND
+        o.strokeWidth = size * 0.16f
+        o.color = Color.argb(215, 0, 0, 0)
+        c.drawText(s, cx, y, o)
+
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
         p.textSize = size
         p.color = color
@@ -338,8 +355,7 @@ object RamStore {
             p.strokeJoin = Paint.Join.ROUND
         }
         p.setShadowLayer(size * 0.18f, 0f, size * 0.06f, Color.argb(235, 0, 0, 0))
-        val fm = p.fontMetrics
-        c.drawText(s, cx, cy - (fm.ascent + fm.descent) / 2f, p)
+        c.drawText(s, cx, y, p)
     }
 
     // سطر میں اعراب (زبر زیر پیش وغیرہ) ہیں؟ ہوں تو عربی فونٹ، ورنہ نستعلیق
@@ -351,21 +367,22 @@ object RamStore {
         return false
     }
 
-    private fun addLines(out: ArrayList<Ln>, s: String, arabic: Typeface, urdu: Typeface) {
+    // all = true ہو تو ہر سطر عربی فونٹ میں (عشرے کی دعا: اردو اور عربی دونوں)
+    private fun addLines(out: ArrayList<Ln>, s: String, arabic: Typeface, urdu: Typeface, all: Boolean) {
         for (l in s.split("\n")) {
             val t = l.trim()
             if (t.isEmpty()) continue
-            out.add(Ln(t, if (hasMark(t)) arabic else urdu))
+            out.add(Ln(t, if (all || hasMark(t)) arabic else urdu))
         }
     }
 
-    // بیچ کی جگہ میں دعائیں: بڑی، موٹی، کالے کنارے کے ساتھ۔ لمبی ہوں تو خود چھوٹی ہو کر سما جاتی ہیں
+    // بیچ کی جگہ میں دعائیں: بڑی، موٹی، کالے کنارے کے ساتھ، نیچے "باقی وقت" کے قریب
     private fun drawMsg(c: Canvas, lines: ArrayList<Ln>, sf: Float) {
         if (lines.isEmpty()) return
         val l = 0.09f * sf
         val r = 0.91f * sf
-        val top = 0.335f * sf
-        val bot = 0.60f * sf
+        val top = 0.315f * sf
+        val bot = 0.595f * sf
         val w = (r - l).toInt()
         val hBox = bot - top
 
@@ -410,7 +427,8 @@ object RamStore {
 
         c.save()
         c.clipRect(l - 8f, top - 8f, r + 8f, bot + 8f)
-        var y = top + maxOf(0f, (hBox - total(lays)) / 2f)
+        // نیچے سے جڑی ہوئی (باقی وقت کے قریب)، اوپر خالی جگہ بچے گی
+        var y = top + maxOf(0f, hBox - total(lays))
         for (lay in lays) {
             c.save()
             c.translate(l, y)
@@ -490,12 +508,12 @@ object RamStore {
         val cream = Color.rgb(255, 246, 209)
         val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
         if (st.msg.isNotEmpty()) {
-            text(cv, title, c0, 0.16f * sf, 0.10f * sf, gold, af, 0.02f)
+            text(cv, title, c0, 0.135f * sf, 0.10f * sf, gold, af, 0.02f)
             text(cv, f12(st.atMin), c0, 0.27f * sf, 0.13f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
-            // اوپر عشرے کی دعا، نیچے روزے کی دعا
+            // اوپر عشرے کی دعا (ہر سطر عربی/اردو فونٹ میں)، نیچے روزے کی دعا
             val lines = ArrayList<Ln>()
-            addLines(lines, st.msgB, fontSche(ctx), nf)
-            addLines(lines, st.msgS, fontAmiri(ctx), nf)
+            addLines(lines, st.msgB, fontSche(ctx), nf, true)
+            addLines(lines, st.msgS, fontAmiri(ctx), nf, false)
             drawMsg(cv, lines, sf)
             text(cv, "باقی وقت", c0, 0.635f * sf, 0.055f * sf, gold, af, 0.02f)
         } else {
