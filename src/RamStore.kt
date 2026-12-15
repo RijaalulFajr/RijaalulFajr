@@ -11,6 +11,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
 import android.text.TextPaint
 import org.json.JSONArray
 import java.io.File
@@ -19,7 +21,15 @@ import java.util.Locale
 
 object RamStore {
 
-    class State(val type: Char, val atMin: Int, val leftMs: Long, val forced: Boolean)
+    class State(
+        val type: Char,
+        val atMin: Int,
+        val leftMs: Long,
+        val forced: Boolean,
+        val msg: String
+    )
+
+    private class Win(val type: Char, val startSec: Int, val endSec: Int)
 
     private const val P = "rjl_ads"
     private const val HOLD_MS = 15000L
@@ -78,6 +88,94 @@ object RamStore {
         }
     }
 
+    private fun ymdOf(now: Calendar): String {
+        return String.format(
+            Locale.US, "%04d-%02d-%02d",
+            now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
+    private fun midnight(now: Calendar): Long {
+        val b = now.clone() as Calendar
+        b.set(Calendar.HOUR_OF_DAY, 0)
+        b.set(Calendar.MINUTE, 0)
+        b.set(Calendar.SECOND, 0)
+        b.set(Calendar.MILLISECOND, 0)
+        return b.timeInMillis
+    }
+
+    // سحری اور افطار کی دو کھڑکیاں (آخری ramSeh / ramIft منٹ)
+    private fun windows(ctx: Context, t: IntArray): Array<Win> {
+        val a = sp(ctx)
+        val ls = a.getInt("ramSeh", 60)
+        val li = a.getInt("ramIft", 120)
+        return arrayOf(
+            Win('s', t[0] * 60 - ls * 60, t[0] * 60),
+            Win('i', t[1] * 60 - li * 60, t[1] * 60)
+        )
+    }
+
+    // کھڑکی کے اندر اس سیکنڈ پر صفحہ دکھنا ہے تو اس بار کے ختم کا سیکنڈ، ورنہ -1
+    private fun pulseEndSec(ctx: Context, w: Win, sec: Int): Int {
+        val a = sp(ctx)
+        val gap = a.getInt("ramGap", 10)
+        if (gap <= 0) return w.endSec
+        val show = maxOf(10, a.getInt("ramShow", 60))
+        val cycle = show + gap * 60
+        val off = sec - w.startSec
+        if (off < 0) return -1
+        val ph = off % cycle
+        if (ph >= show) return -1
+        return minOf(w.startSec + (off / cycle) * cycle + show, w.endSec)
+    }
+
+    // ایڈمن کا ایک پیغام چننا (تاریخ والا ہمیشہ والے سے مقدم)
+    private fun pickMsg(arr: JSONArray, ymd: String, ty: String): String {
+        var b: String? = null
+        var c: String? = null
+        for (i in 0 until arr.length()) {
+            val m = arr.optJSONObject(i) ?: continue
+            val tx = m.optString("text", "")
+            if (tx.trim().isEmpty()) continue
+            val mt = m.optString("type", "")
+            val kind = if (mt == "s" || mt == "i") mt else "both"
+            if (kind != ty) continue
+            val f = m.optString("from", "")
+            val o = m.optString("to", "")
+            if ((f.isNotEmpty() && ymd < f) || (o.isNotEmpty() && ymd > o)) continue
+            if (f.isNotEmpty() || o.isNotEmpty()) {
+                if (b == null) b = tx
+            } else if (c == null) {
+                c = tx
+            }
+        }
+        return b ?: c ?: ""
+    }
+
+    // بیچ والا پیغام (سحری/افطار کا، پھر سب کا)۔ کچھ نہ ہو تو خالی
+    private fun message(ctx: Context, now: Calendar, type: Char): String {
+        val arr = try {
+            JSONArray(sp(ctx).getString("ramMsgs", "[]"))
+        } catch (e: Exception) {
+            JSONArray()
+        }
+        val ymd = ymdOf(now)
+        val m1 = pickMsg(arr, ymd, type.toString()).trim()
+        val m2 = pickMsg(arr, ymd, "both").trim()
+        return if (m1.isNotEmpty() && m2.isNotEmpty()) m1 + "\n" + m2 else m1 + m2
+    }
+
+    // کیا ابھی ایڈمن کی لگائی تاریخ اور آخری منٹوں کی کھڑکی کے اندر ہیں؟ (اشتہار روکنے کے لیے)
+    fun inWindow(ctx: Context, now: Calendar): Boolean {
+        val t = times(ctx, now) ?: return false
+        if (!inRange(ctx, now)) return false
+        val sec = now.get(Calendar.HOUR_OF_DAY) * 3600 + now.get(Calendar.MINUTE) * 60 + now.get(Calendar.SECOND)
+        for (w in windows(ctx, t)) {
+            if (sec >= w.startSec && sec < w.endSec) return true
+        }
+        return false
+    }
+
     // اس وقت رمضان والا صفحہ دکھانا ہے؟ نہیں تو null
     fun state(ctx: Context, now: Calendar): State? {
         val t = times(ctx, now) ?: return null
@@ -102,17 +200,16 @@ object RamStore {
             }
             var left = (at * 60 - sec).toLong() * 1000L - ms
             if (left < 0) left += 86400000L
-            return State(type, at, left, true)
+            return State(type, at, left, true, message(ctx, now, type))
         }
 
         if (!inRange(ctx, now)) return null
-        val ls = a.getInt("ramSeh", 60)
-        val li = a.getInt("ramIft", 120)
-        if (sec >= t[0] * 60 - ls * 60 && sec < t[0] * 60) {
-            return State('s', t[0], (t[0] * 60 - sec).toLong() * 1000L - ms, false)
-        }
-        if (sec >= t[1] * 60 - li * 60 && sec < t[1] * 60) {
-            return State('i', t[1], (t[1] * 60 - sec).toLong() * 1000L - ms, false)
+        for (w in windows(ctx, t)) {
+            if (sec >= w.startSec && sec < w.endSec) {
+                if (pulseEndSec(ctx, w, sec) < 0) return null
+                val left = (w.endSec - sec).toLong() * 1000L - ms
+                return State(w.type, w.endSec / 60, left, false, message(ctx, now, w.type))
+            }
         }
         return null
     }
@@ -124,19 +221,37 @@ object RamStore {
         ClockWidget.scheduleRamAt(ctx, now + FORCE_MS)
     }
 
-    // صفحے پر کلک: نمونہ ہو تو بند، خود کار ہو تو 15 سیکنڈ گھڑی، پھر واپس
+    // ہاتھ لگانے پر کتنی دیر تک گھڑی رہے: اس بار کے ختم تک (مسلسل ہو تو 15 سیکنڈ)
+    private fun holdUntil(ctx: Context, now: Calendar): Long {
+        val nowMs = now.timeInMillis
+        val a = sp(ctx)
+        if (a.getInt("ramGap", 10) <= 0) return nowMs + HOLD_MS
+        val t = times(ctx, now) ?: return nowMs + HOLD_MS
+        val sec = now.get(Calendar.HOUR_OF_DAY) * 3600 + now.get(Calendar.MINUTE) * 60 + now.get(Calendar.SECOND)
+        for (w in windows(ctx, t)) {
+            if (sec >= w.startSec && sec < w.endSec) {
+                val e = pulseEndSec(ctx, w, sec)
+                if (e > 0) return midnight(now) + e * 1000L
+            }
+        }
+        return nowMs + HOLD_MS
+    }
+
+    // صفحے پر کلک: نمونہ ہو تو بند، خود کار ہو تو اس بار کے ختم تک گھڑی
     fun dismiss(ctx: Context) {
         val a = sp(ctx)
-        val now = System.currentTimeMillis()
+        val nowC = Calendar.getInstance()
+        val now = nowC.timeInMillis
         if (a.getLong("ram_force", 0L) > now) {
             a.edit().putLong("ram_force", 0L).apply()
         } else {
-            a.edit().putLong("ram_hold", now + HOLD_MS).apply()
-            ClockWidget.scheduleRamAt(ctx, now + HOLD_MS)
+            val until = holdUntil(ctx, nowC)
+            a.edit().putLong("ram_hold", until).apply()
+            ClockWidget.scheduleRamAt(ctx, until)
         }
     }
 
-    // اگلی تبدیلی (شروع، ختم، واپسی) کے وقت الارم
+    // اگلی تبدیلی (شروع، ختم، ہر بار کا آنا جانا، واپسی) کے وقت الارم
     fun scheduleNext(ctx: Context) {
         try {
             val now = Calendar.getInstance()
@@ -150,18 +265,22 @@ object RamStore {
             cand(a.getLong("ram_force", 0L))
             val t = times(ctx, now)
             if (t != null && inRange(ctx, now)) {
-                val base = now.clone() as Calendar
-                base.set(Calendar.HOUR_OF_DAY, 0)
-                base.set(Calendar.MINUTE, 0)
-                base.set(Calendar.SECOND, 0)
-                base.set(Calendar.MILLISECOND, 0)
-                val b = base.timeInMillis
-                val ls = a.getInt("ramSeh", 60)
-                val li = a.getInt("ramIft", 120)
-                cand(b + (t[0] * 60 - ls * 60) * 1000L)
-                cand(b + t[0] * 60 * 1000L)
-                cand(b + (t[1] * 60 - li * 60) * 1000L)
-                cand(b + t[1] * 60 * 1000L)
+                val b = midnight(now)
+                val gap = a.getInt("ramGap", 10)
+                val show = maxOf(10, a.getInt("ramShow", 60))
+                for (w in windows(ctx, t)) {
+                    cand(b + w.startSec * 1000L)
+                    cand(b + w.endSec * 1000L)
+                    if (gap > 0) {
+                        val cycle = show + gap * 60
+                        var s = w.startSec
+                        while (s < w.endSec) {
+                            cand(b + s * 1000L)
+                            cand(b + minOf(s + show, w.endSec) * 1000L)
+                            s += cycle
+                        }
+                    }
+                }
             }
             if (best != Long.MAX_VALUE) ClockWidget.scheduleRamAt(ctx, best)
         } catch (e: Exception) {
@@ -185,6 +304,42 @@ object RamStore {
         p.setShadowLayer(size * 0.18f, 0f, size * 0.06f, Color.argb(235, 0, 0, 0))
         val fm = p.fontMetrics
         c.drawText(s, cx, cy - (fm.ascent + fm.descent) / 2f, p)
+    }
+
+    // بیچ کی جگہ میں پیغام: لمبا ہو تو حروف خود چھوٹے ہو کر سما جاتے ہیں
+    private fun drawMsg(c: Canvas, msg: String, sf: Float, face: Typeface) {
+        val l = 0.12f * sf
+        val r = 0.88f * sf
+        val top = 0.34f * sf
+        val bot = 0.565f * sf
+        val w = (r - l).toInt()
+        val hBox = bot - top
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        p.color = Color.rgb(255, 246, 209)
+        p.typeface = face
+
+        fun build(sz: Float): StaticLayout {
+            p.textSize = sz
+            p.setShadowLayer(sz * 0.18f, 0f, sz * 0.06f, Color.argb(235, 0, 0, 0))
+            return StaticLayout.Builder.obtain(msg, 0, msg.length, p, w)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setIncludePad(false)
+                .build()
+        }
+
+        var size = 0.075f * sf
+        val minS = 0.026f * sf
+        var lay = build(size)
+        while (lay.height > hBox && size > minS) {
+            size -= 0.003f * sf
+            lay = build(size)
+        }
+        c.save()
+        c.clipRect(l, top, r, bot)
+        val y = if (lay.height < hBox) top + (hBox - lay.height) / 2f else top
+        c.translate(l, y)
+        lay.draw(c)
+        c.restore()
     }
 
     // رمضان صفحے کی گول تصویر (گنتی کے ہندسے ویجیٹ خود اوپر لگاتا ہے)
@@ -244,9 +399,16 @@ object RamStore {
         val gold = Color.rgb(245, 211, 114)
         val cream = Color.rgb(255, 246, 209)
         val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
-        text(cv, title, c0, 0.21f * sf, 0.085f * sf, gold, nf, 0.03f)
-        text(cv, f12(st.atMin), c0, 0.34f * sf, 0.13f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
-        text(cv, "باقی وقت", c0, 0.46f * sf, 0.06f * sf, gold, nf, 0.03f)
+        if (st.msg.isNotEmpty()) {
+            text(cv, title, c0, 0.16f * sf, 0.10f * sf, gold, nf, 0.03f)
+            text(cv, f12(st.atMin), c0, 0.27f * sf, 0.13f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
+            drawMsg(cv, st.msg, sf, nf)
+            text(cv, "باقی وقت", c0, 0.605f * sf, 0.05f * sf, gold, nf, 0.03f)
+        } else {
+            text(cv, title, c0, 0.20f * sf, 0.105f * sf, gold, nf, 0.03f)
+            text(cv, f12(st.atMin), c0, 0.355f * sf, 0.17f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
+            text(cv, "باقی وقت", c0, 0.52f * sf, 0.06f * sf, gold, nf, 0.03f)
+        }
         return bmp
     }
 }
