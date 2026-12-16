@@ -2,16 +2,21 @@ package com.rijaalulfajr.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.GeolocationPermissions
@@ -34,9 +39,9 @@ class MainActivity : Activity() {
     // ایپ باہر رہنے کے بعد اتنی دیر گزرے تو صفحہ دوبارہ لوڈ ہو (آدھا گھنٹہ)
     private val RELOAD_AFTER_MS = 30 * 60 * 1000L
 
-    // تعارفی صفحہ کتنی دیر رہے (کم از کم / زیادہ سے زیادہ)
+    // تعارفی صفحہ کتنی دیر رہے (کم از کم / زیادہ سے زیادہ): زیادہ سے زیادہ 4 سیکنڈ
     private val SPLASH_MIN_MS = 2500L
-    private val SPLASH_MAX_MS = 7000L
+    private val SPLASH_MAX_MS = 4000L
 
     private val BG = Color.parseColor("#06150F")
 
@@ -54,6 +59,11 @@ class MainActivity : Activity() {
     private var pendingOrigin: String? = null
     private var pendingCallback: GeolocationPermissions.Callback? = null
     private var connectivityManager: ConnectivityManager? = null
+
+    // لوکیشن بند ہونے کا پیغام ایک بار، اور نوٹیفکیشن کی اجازت ایک بار
+    private var locAsked = false
+    private var locFlow = false
+    private var notifAsked = false
 
     private val refresher = object : Runnable {
         override fun run() {
@@ -124,12 +134,94 @@ class MainActivity : Activity() {
     private fun hideSplash() {
         if (splashGone) return
         splashGone = true
+        afterSplash()
         val s = splash ?: return
         s.animate().alpha(0f).setDuration(450L).withEndAction {
             try {
                 root.removeView(s)
             } catch (e: Exception) {
             }
+        }.start()
+    }
+
+    // فون کی لوکیشن (GPS) چل رہی ہے؟
+    private fun locationOn(): Boolean {
+        return try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            if (Build.VERSION.SDK_INT >= 28) {
+                lm.isLocationEnabled
+            } else {
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            }
+        } catch (e: Exception) {
+            true
+        }
+    }
+
+    // لوکیشن بند ہو تو پیغام، ورنہ نوٹیفکیشن کی اجازت
+    private fun nextStep() {
+        if (isFinishing || pendingCallback != null) return
+        if (!locAsked && !locationOn()) {
+            locAsked = true
+            showLocDialog()
+        } else {
+            askNotif()
+        }
+    }
+
+    private fun afterSplash() {
+        handler.postDelayed({ nextStep() }, 1500L)
+    }
+
+    private fun showLocDialog() {
+        try {
+            AlertDialog.Builder(this)
+                .setTitle("لوکیشن بند ہے")
+                .setMessage("نماز، سحری اور افطار کے صحیح اوقات کے لیے لوکیشن آن کریں۔")
+                .setPositiveButton("آن کریں") { _, _ ->
+                    locFlow = true
+                    try {
+                        startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    } catch (e: Exception) {
+                        locFlow = false
+                    }
+                }
+                .setNegativeButton("بعد میں", null)
+                .setOnDismissListener {
+                    if (!locFlow) askNotif()
+                }
+                .show()
+        } catch (e: Exception) {
+            askNotif()
+        }
+    }
+
+    private fun askNotif() {
+        if (notifAsked) return
+        notifAsked = true
+        try {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    // ہر 15 منٹ بعد ایڈمن کا ڈیٹا دیکھنا (ایپ کھلنے پر بھی)
+    private fun syncIfDue() {
+        val sp = getSharedPreferences("rjl_ads", Context.MODE_PRIVATE)
+        if (System.currentTimeMillis() - sp.getLong("checked", 0L) < 15 * 60 * 1000L) return
+        val app = applicationContext
+        Thread {
+            try {
+                AdStore.sync(app)
+            } catch (e: Exception) {
+            }
+            ClockWidget.refresh(app)
         }.start()
     }
 
@@ -316,6 +408,7 @@ class MainActivity : Activity() {
             pendingCallback?.invoke(pendingOrigin, ok, false)
             pendingCallback = null
             pendingOrigin = null
+            handler.postDelayed({ nextStep() }, 800L)
         }
     }
 
@@ -332,6 +425,13 @@ class MainActivity : Activity() {
         super.onResume()
         if (permissionFlow) {
             permissionFlow = false
+        } else if (locFlow) {
+            // لوکیشن آن کر کے واپس آئے: صفحہ دوبارہ لوڈ تاکہ مقام مل جائے
+            locFlow = false
+            offlineMode = false
+            webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
+            webView.reload()
+            handler.postDelayed({ askNotif() }, 800L)
         } else if (pausedAt > 0 && System.currentTimeMillis() - pausedAt > RELOAD_AFTER_MS) {
             offlineMode = false
             webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
@@ -341,6 +441,7 @@ class MainActivity : Activity() {
             handler.postDelayed(refresher, REFRESH_SECONDS * 1000L)
         }
         handler.postDelayed(geoSaver, 5000L)
+        syncIfDue()
     }
 
     override fun onDestroy() {
