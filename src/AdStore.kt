@@ -1,7 +1,14 @@
 package com.rijaalulfajr.app
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
@@ -10,6 +17,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.Build
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,6 +35,7 @@ object AdStore {
         "https://firestore.googleapis.com/v1/projects/rijaal-ul-fajr/databases/(default)/documents/published/"
     private const val MAX_CHUNKS = 80
     private const val P = "rjl_ads"
+    private const val CH = "rjl_notice"
     // نیا ڈیٹا (رمضان) لانے کے لیے ورژن؛ بڑھانے سے ایک بار پھر ڈاؤنلوڈ ہوتا ہے
     private const val SCHEMA = 3
 
@@ -94,6 +103,35 @@ object AdStore {
         }
     }
 
+    // ایڈمن کی اطلاع فون پر نوٹیفکیشن کی شکل میں دکھانا
+    private fun showNotice(ctx: Context, title: String, text: String) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) return
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(
+                NotificationChannel(CH, "اطلاعات", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+            val open = Intent(ctx, MainActivity::class.java)
+            val pi = PendingIntent.getActivity(
+                ctx, 21, open,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = Notification.Builder(ctx, CH)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle(if (title.isBlank()) "رجال الفجر" else title)
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(5001, n)
+        } catch (e: Exception) {
+        }
+    }
+
     // ایڈمن کا ڈیٹا Firestore سے لانا (بدلا ہو تب ہی)
     fun sync(ctx: Context) {
         val sp = prefs(ctx)
@@ -106,6 +144,8 @@ object AdStore {
             val n = ck.getJSONObject("n").getString("integerValue").toInt()
             if (v == sp.getLong("v", 0L) && sp.getInt("schema", 0) == SCHEMA) return
             if (n > MAX_CHUNKS) return
+            // پہلی بار ڈیٹا آ رہا ہو تو پرانی اطلاع نہیں دکھانی
+            val first = sp.getLong("v", 0L) == 0L
 
             val sb = StringBuilder()
             for (k in 0 until n) {
@@ -159,6 +199,16 @@ object AdStore {
             saveRam(root.optString("ramadanSehri", ""), File(rdir, "s.jpg"))
             saveRam(root.optString("ramadanIftar", ""), File(rdir, "i.jpg"))
 
+            // اطلاع (نوٹیفکیشن): نمبر بدلا ہو تب ہی دکھانی ہے
+            val nid = root.optInt("noticeId", 0)
+            val ntt = root.optString("noticeTitle", "")
+            val ntx = root.optString("noticeText", "")
+            var seenNew = sp.getInt("noticeSeen", 0)
+            if (nid > 0 && ntx.isNotBlank()) {
+                if (!first && nid != seenNew) showNotice(ctx, ntt, ntx)
+                seenNew = nid
+            }
+
             val interval = maxOf(10, root.optInt("adIntervalSec", 120))
             sp.edit()
                 .putLong("v", v)
@@ -174,6 +224,7 @@ object AdStore {
                 .putInt("ramShow", root.optInt("ramShowSec", 60))
                 .putInt("ramGap", root.optInt("ramGapMin", 10))
                 .putString("ramMsgs", (root.optJSONArray("ramMsgs") ?: JSONArray()).toString())
+                .putInt("noticeSeen", seenNew)
                 .apply()
         } catch (e: Exception) {
         }
