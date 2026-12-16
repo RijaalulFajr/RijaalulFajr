@@ -379,10 +379,10 @@ object RamStore {
     // بیچ کی جگہ میں دعائیں: اوپر عشرے کا عنوان اور دعا، نیچے روزے کی دعا۔ بڑی، موٹی، کالے کنارے کے ساتھ
     private fun drawMsg(c: Canvas, lines: ArrayList<Ln>, sf: Float) {
         if (lines.isEmpty()) return
-        val l = 0.09f * sf
-        val r = 0.91f * sf
-        val top = 0.375f * sf
-        val bot = 0.615f * sf
+        val l = 0.08f * sf
+        val r = 0.92f * sf
+        val top = 0.345f * sf
+        val bot = 0.63f * sf
         val w = (r - l).toInt()
         val hBox = bot - top
 
@@ -417,8 +417,8 @@ object RamStore {
             return t
         }
 
-        var size = 0.075f * sf
-        val minS = 0.026f * sf
+        var size = 0.085f * sf
+        val minS = 0.03f * sf
         var lays = build(size)
         while (total(lays) > hBox && size > minS) {
             size -= 0.002f * sf
@@ -433,14 +433,14 @@ object RamStore {
             c.save()
             c.translate(l, y)
             val p = lay.paint
-            // پہلے کالا کنارہ
+            // پہلے موٹا کالا کنارہ
             p.style = Paint.Style.STROKE
-            p.strokeWidth = size * 0.22f
+            p.strokeWidth = size * 0.30f
             p.color = Color.BLACK
             lay.draw(c)
-            // پھر سفید موٹی لکھائی
+            // پھر سفید، زیادہ موٹی لکھائی
             p.style = Paint.Style.FILL_AND_STROKE
-            p.strokeWidth = size * 0.035f
+            p.strokeWidth = size * 0.075f
             p.color = Color.WHITE
             lay.draw(c)
             c.restore()
@@ -509,14 +509,14 @@ object RamStore {
         val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
         if (st.msg.isNotEmpty()) {
             // سحری اور افطار دونوں میں عنوان، وقت اور "باقی وقت" ایک ہی جگہ پر
-            text(cv, title, c0, 0.185f * sf, 0.088f * sf, gold, af, 0.02f)
-            text(cv, f12(st.atMin), c0, 0.315f * sf, 0.125f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
+            text(cv, title, c0, 0.165f * sf, 0.088f * sf, gold, af, 0.02f)
+            text(cv, f12(st.atMin), c0, 0.295f * sf, 0.125f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
             // اوپر عشرے کا عنوان اور دعا (ہر سطر عربی/اردو فونٹ میں)، نیچے روزے کی دعا
             val lines = ArrayList<Ln>()
             addLines(lines, st.msgB, fontSche(ctx), nf, true)
             addLines(lines, st.msgS, fontAmiri(ctx), nf, false)
             drawMsg(cv, lines, sf)
-            text(cv, "باقی وقت", c0, 0.655f * sf, 0.05f * sf, gold, af, 0.02f)
+            text(cv, "باقی وقت", c0, 0.675f * sf, 0.05f * sf, gold, af, 0.02f)
         } else {
             text(cv, title, c0, 0.20f * sf, 0.105f * sf, gold, af, 0.02f)
             text(cv, f12(st.atMin), c0, 0.355f * sf, 0.17f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
