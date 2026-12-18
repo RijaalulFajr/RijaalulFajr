@@ -41,7 +41,7 @@ object RamStore {
     private const val HOLD_MS = 15000L
     private const val FORCE_MS = 30000L
 
-    // آخری 5 منٹ: صفحہ مسلسل رہتا ہے، ہاتھ لگانے پر 2 سیکنڈ گھڑی، پھر واپس
+    // last 5 minutes: page stays on, touch shows clock for 2 seconds only
     private const val LAST_SEC = 300
     private const val LAST_HOLD_MS = 2000L
 
@@ -52,7 +52,7 @@ object RamStore {
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
 
-    // ایڈمن کا رمضان آن/آف بٹن
+    // admin on/off switch for ramadan page
     private fun on(ctx: Context): Boolean = sp(ctx).getBoolean("ramOn", true)
 
     private fun load(ctx: Context, id: Int): Typeface {
@@ -98,7 +98,7 @@ object RamStore {
         return String.format(Locale.US, "%02d:%02d", hh, mm % 60)
     }
 
-    // [سحری ختم، افطار] منٹوں میں (ویب سائٹ والا ہی حساب: فجر منفی 10، اور غروب)
+    // [sehri end, iftar] in minutes (fajr - 10, maghrib)
     private fun times(ctx: Context, now: Calendar): IntArray? {
         val pr = ctx.getSharedPreferences("rjl", Context.MODE_PRIVATE)
         val lat = pr.getString("lat", null)?.toDoubleOrNull() ?: 24.8607
@@ -108,7 +108,7 @@ object RamStore {
         return intArrayOf(calc.fajr - 10, calc.maghrib)
     }
 
-    // آج کی تاریخ ایڈمن کی لگائی تاریخوں میں ہے؟
+    // is today inside the admin ramadan dates
     private fun inRange(ctx: Context, now: Calendar): Boolean {
         return try {
             val ymd = String.format(
@@ -145,7 +145,7 @@ object RamStore {
         return b.timeInMillis
     }
 
-    // سحری اور افطار کی دو کھڑکیاں (آخری ramSeh / ramIft منٹ)
+    // two windows: last ramSeh / ramIft minutes
     private fun windows(ctx: Context, t: IntArray): Array<Win> {
         val a = sp(ctx)
         val ls = a.getInt("ramSeh", 60)
@@ -156,9 +156,8 @@ object RamStore {
         )
     }
 
-    // کھڑکی کے اندر اس سیکنڈ پر صفحہ دکھنا ہے تو اس بار کے ختم کا سیکنڈ، ورنہ -1
+    // inside a window: end second of current pulse, or -1 if page should be hidden
     private fun pulseEndSec(ctx: Context, w: Win, sec: Int): Int {
-        // آخری 5 منٹ: وقفہ نہیں، مسلسل
         if (sec >= w.endSec - LAST_SEC) return w.endSec
         val a = sp(ctx)
         val gap = a.getInt("ramGap", 10)
@@ -172,7 +171,7 @@ object RamStore {
         return minOf(w.startSec + (off / cycle) * cycle + show, w.endSec)
     }
 
-    // ایڈمن کا ایک پیغام چننا (تاریخ والا ہمیشہ والے سے مقدم)
+    // pick one admin message (dated beats always-on)
     private fun pickMsg(arr: JSONArray, ymd: String, ty: String): String {
         var b: String? = null
         var c: String? = null
@@ -195,7 +194,7 @@ object RamStore {
         return b ?: c ?: ""
     }
 
-    // پہلا: سحری/افطار کا پیغام (روزے کی دعا)، دوسرا: سب کا پیغام (عشرے کی دعا)۔ کچھ نہ ہو تو خالی
+    // first: sehri/iftar message (roza dua), second: both message (ashra dua)
     private fun message(ctx: Context, now: Calendar, type: Char): Pair<String, String> {
         val arr = try {
             JSONArray(sp(ctx).getString("ramMsgs", "[]"))
@@ -208,7 +207,7 @@ object RamStore {
         return Pair(m1, m2)
     }
 
-    // کیا ابھی ایڈمن کی لگائی تاریخ اور آخری منٹوں کی کھڑکی کے اندر ہیں؟ (اشتہار روکنے کے لیے)
+    // inside ramadan dates and window (used to stop ads)
     fun inWindow(ctx: Context, now: Calendar): Boolean {
         if (!on(ctx)) return false
         val t = times(ctx, now) ?: return false
@@ -220,7 +219,7 @@ object RamStore {
         return false
     }
 
-    // اس وقت رمضان والا صفحہ دکھانا ہے؟ نہیں تو null
+    // state to show now, or null
     fun state(ctx: Context, now: Calendar): State? {
         if (!on(ctx)) return null
         val t = times(ctx, now) ?: return null
@@ -261,7 +260,7 @@ object RamStore {
         return null
     }
 
-    // ◐ سے رمضان صفحہ 30 سیکنڈ کے لیے دیکھنا (رمضان آف ہو تو نہیں)
+    // half-circle button: show ramadan page for 30 seconds (not when switched off)
     fun startForce(ctx: Context) {
         if (!on(ctx)) return
         val now = System.currentTimeMillis()
@@ -269,7 +268,7 @@ object RamStore {
         ClockWidget.scheduleRamAt(ctx, now + FORCE_MS)
     }
 
-    // ہاتھ لگانے پر کتنی دیر گھڑی رہے: آخری 5 منٹ میں 2 سیکنڈ، ورنہ اس بار کے ختم تک
+    // how long the clock stays after a touch
     private fun holdUntil(ctx: Context, now: Calendar): Long {
         val nowMs = now.timeInMillis
         val a = sp(ctx)
@@ -286,7 +285,7 @@ object RamStore {
         return nowMs + HOLD_MS
     }
 
-    // صفحے پر کلک: نمونہ ہو تو بند، خود کار ہو تو اس بار کے ختم تک گھڑی
+    // touch on the page
     fun dismiss(ctx: Context) {
         val a = sp(ctx)
         val nowC = Calendar.getInstance()
@@ -300,7 +299,7 @@ object RamStore {
         }
     }
 
-    // اگلی تبدیلی (شروع، ختم، ہر بار کا آنا جانا، آخری 5 منٹ، واپسی) کے وقت الارم
+    // alarm for the next change
     fun scheduleNext(ctx: Context) {
         try {
             val now = Calendar.getInstance()
@@ -337,7 +336,7 @@ object RamStore {
         }
     }
 
-    // نام، وقت اور "باقی وقت": پہلے ہلکا کالا کنارہ، پھر رنگین لکھائی
+    // title, time, label: black outline first, then colored text
     private fun text(
         c: Canvas, s: String, cx: Float, cy: Float, size: Float,
         color: Int, face: Typeface, thick: Float
@@ -372,7 +371,7 @@ object RamStore {
         c.drawText(s, cx, y, p)
     }
 
-    // سطر میں اعراب (زبر زیر پیش وغیرہ) ہیں؟ ہوں تو عربی فونٹ، ورنہ نستعلیق
+    // line has arabic marks (harakat)?
     private fun hasMark(s: String): Boolean {
         for (ch in s) {
             val c = ch.code
@@ -381,7 +380,7 @@ object RamStore {
         return false
     }
 
-    // all = true ہو تو ہر سطر عربی فونٹ میں (عشرے کی دعا: اردو اور عربی دونوں)
+    // all = true: every line in arabic font
     private fun addLines(out: ArrayList<Ln>, s: String, arabic: Typeface, urdu: Typeface, all: Boolean) {
         for (l in s.split("\n")) {
             val t = l.trim()
@@ -390,7 +389,7 @@ object RamStore {
         }
     }
 
-    // بیچ کی جگہ میں دعائیں: اوپر عشرے کا عنوان اور دعا، نیچے روزے کی دعا۔ بڑی، موٹی، کالے کنارے کے ساتھ
+    // middle area: ashra heading and dua on top, roza dua below
     private fun drawMsg(c: Canvas, lines: ArrayList<Ln>, sf: Float) {
         if (lines.isEmpty()) return
         val l = 0.08f * sf
@@ -441,18 +440,15 @@ object RamStore {
 
         c.save()
         c.clipRect(l - 8f, top - 8f, r + 8f, bot + 8f)
-        // نیچے سے جڑی ہوئی (باقی وقت کے قریب)
         var y = top + maxOf(0f, hBox - total(lays))
         for (lay in lays) {
             c.save()
             c.translate(l, y)
             val p = lay.paint
-            // پہلے موٹا کالا کنارہ
             p.style = Paint.Style.STROKE
             p.strokeWidth = size * 0.30f
             p.color = Color.BLACK
             lay.draw(c)
-            // پھر سفید، زیادہ موٹی لکھائی
             p.style = Paint.Style.FILL_AND_STROKE
             p.strokeWidth = size * 0.075f
             p.color = Color.WHITE
@@ -463,7 +459,7 @@ object RamStore {
         c.restore()
     }
 
-    // رمضان صفحے کی گول تصویر (گنتی کے ہندسے ویجیٹ خود اوپر لگاتا ہے)
+    // round image of the ramadan page (widget draws the countdown on top)
     fun bitmap(ctx: Context, st: State): Bitmap {
         val s = 720
         val sf = s.toFloat()
@@ -475,4 +471,65 @@ object RamStore {
         val af = fontAslam(ctx)
 
         var drawn = false
-        val f = File(File(ctx.filesDir, "ram"), if (st.type ==
+        val f = File(File(ctx.filesDir, "ram"), if (st.type == 's') "s.jpg" else "i.jpg")
+        if (f.isFile) {
+            try {
+                val src = BitmapFactory.decodeFile(f.path)
+                if (src != null) {
+                    val crop = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+                    val cc = Canvas(crop)
+                    val k = maxOf(sf / src.width, sf / src.height)
+                    val w = src.width * k
+                    val h = src.height * k
+                    cc.drawBitmap(src, null, RectF(c0 - w / 2f, c0 - h / 2f, c0 + w / 2f, c0 + h / 2f), null)
+                    p.shader = BitmapShader(crop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    cv.drawCircle(c0, c0, 0.99f * c0, p)
+                    p.shader = null
+                    drawn = true
+                }
+            } catch (e: Exception) {
+            }
+        }
+        if (!drawn) {
+            p.style = Paint.Style.FILL
+            p.shader = RadialGradient(
+                c0, 0.38f * sf, 0.72f * sf,
+                Color.rgb(15, 74, 63), Color.rgb(3, 26, 21), Shader.TileMode.CLAMP
+            )
+            cv.drawCircle(c0, c0, 0.99f * c0, p)
+            p.shader = null
+        }
+
+        p.style = Paint.Style.FILL
+        p.color = Color.argb(120, 0, 0, 0)
+        cv.drawCircle(c0, c0, 0.99f * c0, p)
+
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 0.08f * c0
+        p.color = Color.rgb(233, 231, 223)
+        cv.drawCircle(c0, c0, 0.95f * c0, p)
+        p.strokeWidth = 2f
+        p.color = Color.argb(70, 0, 0, 0)
+        cv.drawCircle(c0, c0, 0.91f * c0, p)
+
+        val gold = Color.rgb(245, 211, 114)
+        val cream = Color.rgb(255, 246, 209)
+        val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
+        if (st.msg.isNotEmpty()) {
+            text(cv, title, c0, 0.165f * sf, 0.088f * sf, gold, af, 0.02f)
+            text(cv, f12(st.atMin), c0, 0.295f * sf, 0.125f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
+            val lines = ArrayList<Ln>()
+            addLines(lines, st.msgB, fontSche(ctx), nf, true)
+            addLines(lines, st.msgS, fontAmiri(ctx), nf, false)
+            drawMsg(cv, lines, sf)
+            text(cv, "باقی وقت", c0, 0.675f * sf, 0.05f * sf, gold, af, 0.02f)
+        } else {
+            text(cv, title, c0, 0.20f * sf, 0.105f * sf, gold, af, 0.02f)
+            text(cv, f12(st.atMin), c0, 0.355f * sf, 0.17f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
+            text(cv, "باقی وقت", c0, 0.52f * sf, 0.06f * sf, gold, af, 0.02f)
+        }
+        return bmp
+    }
+}
+
+// END
