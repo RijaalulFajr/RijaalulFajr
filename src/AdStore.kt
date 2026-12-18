@@ -36,7 +36,6 @@ object AdStore {
     private const val MAX_CHUNKS = 80
     private const val P = "rjl_ads"
     private const val CH = "rjl_notice"
-    // نیا ڈیٹا لانے کے لیے ورژن؛ بڑھانے سے ایک بار پھر ڈاؤنلوڈ ہوتا ہے
     private const val SCHEMA = 3
 
     private fun prefs(ctx: Context): SharedPreferences =
@@ -86,7 +85,6 @@ object AdStore {
         }
     }
 
-    // data URL کی تصویر کو JPEG بنا کر فائل میں رکھنا (رمضان کی تصویریں)
     private fun saveRam(src: String, out: File) {
         try {
             if (!src.startsWith("data:")) return
@@ -103,7 +101,6 @@ object AdStore {
         }
     }
 
-    // ایڈمن کی اطلاع فون پر نوٹیفکیشن کی شکل میں دکھانا
     private fun showNotice(ctx: Context, title: String, text: String) {
         try {
             if (Build.VERSION.SDK_INT >= 33 &&
@@ -132,7 +129,7 @@ object AdStore {
         }
     }
 
-    // manifest سے کسی حصے (clock / clockads / clockcfg) کا [ورژن، ٹکڑے]۔ نہ ہو تو null
+    // manifest entry for a section: [version, chunks] or null
     private fun verOf(fields: JSONObject, name: String): LongArray? {
         return try {
             val m = fields.getJSONObject(name).getJSONObject("mapValue").getJSONObject("fields")
@@ -145,7 +142,7 @@ object AdStore {
         }
     }
 
-    // ایک حصہ ٹکڑوں سے جوڑ کر JSON بنانا۔ ناکام ہو تو null
+    // join chunks of one section into a JSON object, null on failure
     private fun fetchSection(name: String, v: Long, n: Int): JSONObject? {
         if (n <= 0 || n > MAX_CHUNKS) return null
         return try {
@@ -163,7 +160,7 @@ object AdStore {
         }
     }
 
-    // اشتہاروں کی تصویریں فائلوں میں رکھنا۔ [فہرست، وقفہ سیکنڈ میں] واپس
+    // save ad images to files, returns (list, interval seconds)
     private fun buildAds(ctx: Context, src: JSONObject): Pair<JSONArray, Int> {
         val pl = src.optJSONArray("playlist") ?: JSONArray()
         val dir = File(ctx.filesDir, "ads")
@@ -202,7 +199,7 @@ object AdStore {
         return Pair(meta, maxOf(10, src.optInt("adIntervalSec", 120)))
     }
 
-    // رمضان کی سیٹنگز اور اطلاع: جو چیز اس حصے میں ہو وہی بدلے
+    // ramadan settings and notice: only keys present are changed
     private fun applyCfg(
         ctx: Context, ed: SharedPreferences.Editor, o: JSONObject,
         sp: SharedPreferences, first: Boolean
@@ -219,7 +216,6 @@ object AdStore {
         }
         if (o.has("ramOn")) ed.putBoolean("ramOn", o.optBoolean("ramOn", true))
 
-        // اطلاع: نمبر بدلا ہو تب ہی دکھانی ہے
         if (o.has("noticeId")) {
             val nid = o.optInt("noticeId", 0)
             val ntt = o.optString("noticeTitle", "")
@@ -231,7 +227,7 @@ object AdStore {
         }
     }
 
-    // ایڈمن کا ڈیٹا Firestore سے لانا (بدلا ہو تب ہی): تینوں حصے clock، clockads، clockcfg
+    // fetch admin data: clock + clockads + clockcfg (same as website)
     fun sync(ctx: Context) {
         val sp = prefs(ctx)
         sp.edit().putLong("checked", System.currentTimeMillis()).apply()
@@ -248,8 +244,121 @@ object AdStore {
             val needCfg = g != null && (!schemaOk || g[0] != sp.getLong("vc", 0L))
             if (!needClock && !needAds && !needCfg) return
 
-            // پہلی بار ڈیٹا آ رہا ہو تو پرانی اطلاع نہیں دکھانی
             val first = sp.getLong("v", 0L) == 0L && sp.getLong("vc", 0L) == 0L
 
             val rootC: JSONObject? =
-                if (needClock) (fetchSec
+                if (needClock) (fetchSection("clock", c[0], c[1].toInt()) ?: return) else null
+            val rootA: JSONObject? =
+                if (needAds && a != null) (fetchSection("clockads", a[0], a[1].toInt()) ?: return) else null
+            val rootG: JSONObject? =
+                if (needCfg && g != null) (fetchSection("clockcfg", g[0], g[1].toInt()) ?: return) else null
+
+            val adSrc: JSONObject? = if (a != null) rootA else rootC
+            val built = if (adSrc != null) buildAds(ctx, adSrc) else null
+
+            if (rootC != null) {
+                val rdir = File(ctx.filesDir, "ram")
+                rdir.mkdirs()
+                rdir.listFiles()?.forEach { it.delete() }
+                saveRam(rootC.optString("ramadanSehri", ""), File(rdir, "s.jpg"))
+                saveRam(rootC.optString("ramadanIftar", ""), File(rdir, "i.jpg"))
+            }
+
+            val ed = sp.edit()
+            ed.putInt("schema", SCHEMA)
+            if (rootC != null) ed.putLong("v", c[0])
+            if (rootA != null && a != null) ed.putLong("va", a[0])
+            if (rootG != null && g != null) ed.putLong("vc", g[0])
+
+            if (built != null) {
+                ed.putString("meta", built.first.toString())
+                    .putInt("interval", built.second)
+                    .putLong("until", 0L)
+                    .putInt("idx", 0)
+                    .putLong("next", System.currentTimeMillis() + built.second * 1000L)
+            }
+
+            val cfgSrc: JSONObject? = if (g != null) rootG else rootC
+            if (cfgSrc != null) applyCfg(ctx, ed, cfgSrc, sp, first)
+            ed.apply()
+        } catch (e: Exception) {
+        }
+    }
+
+    fun tick(ctx: Context): Int {
+        val sp = prefs(ctx)
+        val meta = metaOf(sp)
+        val n = meta.length()
+        if (n == 0) return -1
+        val now = System.currentTimeMillis()
+        val until = sp.getLong("until", 0L)
+        val interval = sp.getInt("interval", 120) * 1000L
+        if (until > now) return sp.getInt("cur", 0)
+        if (until != 0L) {
+            sp.edit()
+                .putLong("until", 0L)
+                .putLong("next", now + interval)
+                .putInt("idx", (sp.getInt("cur", 0) + 1) % n)
+                .apply()
+        }
+        if (now < sp.getLong("next", 0L)) return -1
+        val start = sp.getInt("idx", 0)
+        for (o in 0 until n) {
+            val i = (start + o) % n
+            val m = meta.getJSONObject(i)
+            val s = m.optLong("s", 0L)
+            val e = m.optLong("e", 0L)
+            if ((s == 0L || now >= s) && (e == 0L || now <= e)) {
+                val endAt = now + m.optInt("d", 10) * 1000L
+                sp.edit().putLong("until", endAt).putInt("cur", i).apply()
+                ClockWidget.scheduleAt(ctx, endAt)
+                return i
+            }
+        }
+        return -1
+    }
+
+    fun dismiss(ctx: Context) {
+        val sp = prefs(ctx)
+        val n = metaOf(sp).length()
+        if (n == 0) return
+        val now = System.currentTimeMillis()
+        sp.edit()
+            .putLong("until", 0L)
+            .putLong("next", now + sp.getInt("interval", 120) * 1000L)
+            .putInt("idx", (sp.getInt("cur", 0) + 1) % n)
+            .apply()
+    }
+
+    fun bitmap(ctx: Context, i: Int): Bitmap? {
+        return try {
+            val m = metaOf(prefs(ctx)).getJSONObject(i)
+            val f = File(File(ctx.filesDir, "ads"), m.getString("f"))
+            val src = BitmapFactory.decodeFile(f.path) ?: return null
+            val s = 720
+            val c0 = s / 2f
+            val crop = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+            val cc = Canvas(crop)
+            val k = maxOf(s.toFloat() / src.width, s.toFloat() / src.height)
+            val w = src.width * k
+            val h = src.height * k
+            cc.drawBitmap(src, null, RectF(c0 - w / 2f, c0 - h / 2f, c0 + w / 2f, c0 + h / 2f), null)
+
+            val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(out)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.shader = BitmapShader(crop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            cv.drawCircle(c0, c0, 0.99f * c0, p)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 0.08f * c0
+            p.color = Color.rgb(233, 231, 223)
+            cv.drawCircle(c0, c0, 0.95f * c0, p)
+            out
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
+
+// END
