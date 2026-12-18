@@ -41,12 +41,19 @@ object RamStore {
     private const val HOLD_MS = 15000L
     private const val FORCE_MS = 30000L
 
+    // آخری 5 منٹ: صفحہ مسلسل رہتا ہے، ہاتھ لگانے پر 2 سیکنڈ گھڑی، پھر واپس
+    private const val LAST_SEC = 300
+    private const val LAST_HOLD_MS = 2000L
+
     private var nast: Typeface? = null
     private var aslam: Typeface? = null
     private var amiri: Typeface? = null
     private var sche: Typeface? = null
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
+
+    // ایڈمن کا رمضان آن/آف بٹن
+    private fun on(ctx: Context): Boolean = sp(ctx).getBoolean("ramOn", true)
 
     private fun load(ctx: Context, id: Int): Typeface {
         return try {
@@ -151,6 +158,8 @@ object RamStore {
 
     // کھڑکی کے اندر اس سیکنڈ پر صفحہ دکھنا ہے تو اس بار کے ختم کا سیکنڈ، ورنہ -1
     private fun pulseEndSec(ctx: Context, w: Win, sec: Int): Int {
+        // آخری 5 منٹ: وقفہ نہیں، مسلسل
+        if (sec >= w.endSec - LAST_SEC) return w.endSec
         val a = sp(ctx)
         val gap = a.getInt("ramGap", 10)
         if (gap <= 0) return w.endSec
@@ -201,6 +210,7 @@ object RamStore {
 
     // کیا ابھی ایڈمن کی لگائی تاریخ اور آخری منٹوں کی کھڑکی کے اندر ہیں؟ (اشتہار روکنے کے لیے)
     fun inWindow(ctx: Context, now: Calendar): Boolean {
+        if (!on(ctx)) return false
         val t = times(ctx, now) ?: return false
         if (!inRange(ctx, now)) return false
         val sec = now.get(Calendar.HOUR_OF_DAY) * 3600 + now.get(Calendar.MINUTE) * 60 + now.get(Calendar.SECOND)
@@ -212,6 +222,7 @@ object RamStore {
 
     // اس وقت رمضان والا صفحہ دکھانا ہے؟ نہیں تو null
     fun state(ctx: Context, now: Calendar): State? {
+        if (!on(ctx)) return null
         val t = times(ctx, now) ?: return null
         val a = sp(ctx)
         val nowMs = now.timeInMillis
@@ -250,24 +261,26 @@ object RamStore {
         return null
     }
 
-    // ◐ سے رمضان صفحہ 30 سیکنڈ کے لیے دیکھنا
+    // ◐ سے رمضان صفحہ 30 سیکنڈ کے لیے دیکھنا (رمضان آف ہو تو نہیں)
     fun startForce(ctx: Context) {
+        if (!on(ctx)) return
         val now = System.currentTimeMillis()
         sp(ctx).edit().putLong("ram_force", now + FORCE_MS).putLong("ram_hold", 0L).apply()
         ClockWidget.scheduleRamAt(ctx, now + FORCE_MS)
     }
 
-    // ہاتھ لگانے پر کتنی دیر تک گھڑی رہے: اس بار کے ختم تک (مسلسل ہو تو 15 سیکنڈ)
+    // ہاتھ لگانے پر کتنی دیر گھڑی رہے: آخری 5 منٹ میں 2 سیکنڈ، ورنہ اس بار کے ختم تک
     private fun holdUntil(ctx: Context, now: Calendar): Long {
         val nowMs = now.timeInMillis
         val a = sp(ctx)
-        if (a.getInt("ramGap", 10) <= 0) return nowMs + HOLD_MS
         val t = times(ctx, now) ?: return nowMs + HOLD_MS
         val sec = now.get(Calendar.HOUR_OF_DAY) * 3600 + now.get(Calendar.MINUTE) * 60 + now.get(Calendar.SECOND)
         for (w in windows(ctx, t)) {
             if (sec >= w.startSec && sec < w.endSec) {
+                if (sec >= w.endSec - LAST_SEC) return nowMs + LAST_HOLD_MS
+                if (a.getInt("ramGap", 10) <= 0) return nowMs + HOLD_MS
                 val e = pulseEndSec(ctx, w, sec)
-                if (e > 0) return midnight(now) + e * 1000L
+                if (e > 0) return midnight(now) + minOf(e, w.endSec - LAST_SEC) * 1000L
             }
         }
         return nowMs + HOLD_MS
@@ -287,7 +300,7 @@ object RamStore {
         }
     }
 
-    // اگلی تبدیلی (شروع، ختم، ہر بار کا آنا جانا، واپسی) کے وقت الارم
+    // اگلی تبدیلی (شروع، ختم، ہر بار کا آنا جانا، آخری 5 منٹ، واپسی) کے وقت الارم
     fun scheduleNext(ctx: Context) {
         try {
             val now = Calendar.getInstance()
@@ -300,13 +313,14 @@ object RamStore {
             cand(a.getLong("ram_hold", 0L))
             cand(a.getLong("ram_force", 0L))
             val t = times(ctx, now)
-            if (t != null && inRange(ctx, now)) {
+            if (t != null && on(ctx) && inRange(ctx, now)) {
                 val b = midnight(now)
                 val gap = a.getInt("ramGap", 10)
                 val show = maxOf(10, a.getInt("ramShow", 60))
                 for (w in windows(ctx, t)) {
                     cand(b + w.startSec * 1000L)
                     cand(b + w.endSec * 1000L)
+                    cand(b + (w.endSec - LAST_SEC) * 1000L)
                     if (gap > 0) {
                         val cycle = show + gap * 60
                         var s = w.startSec
@@ -461,67 +475,4 @@ object RamStore {
         val af = fontAslam(ctx)
 
         var drawn = false
-        val f = File(File(ctx.filesDir, "ram"), if (st.type == 's') "s.jpg" else "i.jpg")
-        if (f.isFile) {
-            try {
-                val src = BitmapFactory.decodeFile(f.path)
-                if (src != null) {
-                    val crop = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-                    val cc = Canvas(crop)
-                    val k = maxOf(sf / src.width, sf / src.height)
-                    val w = src.width * k
-                    val h = src.height * k
-                    cc.drawBitmap(src, null, RectF(c0 - w / 2f, c0 - h / 2f, c0 + w / 2f, c0 + h / 2f), null)
-                    p.shader = BitmapShader(crop, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-                    cv.drawCircle(c0, c0, 0.99f * c0, p)
-                    p.shader = null
-                    drawn = true
-                }
-            } catch (e: Exception) {
-            }
-        }
-        if (!drawn) {
-            p.style = Paint.Style.FILL
-            p.shader = RadialGradient(
-                c0, 0.38f * sf, 0.72f * sf,
-                Color.rgb(15, 74, 63), Color.rgb(3, 26, 21), Shader.TileMode.CLAMP
-            )
-            cv.drawCircle(c0, c0, 0.99f * c0, p)
-            p.shader = null
-        }
-
-        // لکھائی صاف پڑھنے کے لیے ہلکا اندھیرا
-        p.style = Paint.Style.FILL
-        p.color = Color.argb(120, 0, 0, 0)
-        cv.drawCircle(c0, c0, 0.99f * c0, p)
-
-        // سنگ مرمر جیسی بیرونی پٹی
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 0.08f * c0
-        p.color = Color.rgb(233, 231, 223)
-        cv.drawCircle(c0, c0, 0.95f * c0, p)
-        p.strokeWidth = 2f
-        p.color = Color.argb(70, 0, 0, 0)
-        cv.drawCircle(c0, c0, 0.91f * c0, p)
-
-        val gold = Color.rgb(245, 211, 114)
-        val cream = Color.rgb(255, 246, 209)
-        val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
-        if (st.msg.isNotEmpty()) {
-            // سحری اور افطار دونوں میں عنوان، وقت اور "باقی وقت" ایک ہی جگہ پر
-            text(cv, title, c0, 0.165f * sf, 0.088f * sf, gold, af, 0.02f)
-            text(cv, f12(st.atMin), c0, 0.295f * sf, 0.125f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
-            // اوپر عشرے کا عنوان اور دعا (ہر سطر عربی/اردو فونٹ میں)، نیچے روزے کی دعا
-            val lines = ArrayList<Ln>()
-            addLines(lines, st.msgB, fontSche(ctx), nf, true)
-            addLines(lines, st.msgS, fontAmiri(ctx), nf, false)
-            drawMsg(cv, lines, sf)
-            text(cv, "باقی وقت", c0, 0.675f * sf, 0.05f * sf, gold, af, 0.02f)
-        } else {
-            text(cv, title, c0, 0.20f * sf, 0.105f * sf, gold, af, 0.02f)
-            text(cv, f12(st.atMin), c0, 0.355f * sf, 0.17f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
-            text(cv, "باقی وقت", c0, 0.52f * sf, 0.06f * sf, gold, af, 0.02f)
-        }
-        return bmp
-    }
-}
+        val f = File(File(ctx.filesDir, "ram"), if (st.type ==
