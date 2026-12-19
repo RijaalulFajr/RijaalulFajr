@@ -35,7 +35,7 @@ object RamStore {
 
     private class Win(val type: Char, val startSec: Int, val endSec: Int)
 
-    private class Ln(val s: String, val face: Typeface)
+    private class Ln(val s: String, val face: Typeface, val k: Float)
 
     private const val P = "rjl_ads"
     private const val HOLD_MS = 15000L
@@ -380,22 +380,32 @@ object RamStore {
         return false
     }
 
-    // all = true: every line in arabic font
-    private fun addLines(out: ArrayList<Ln>, s: String, arabic: Typeface, urdu: Typeface, all: Boolean) {
+    // all = true: every line in arabic font. head = true: first line is a small heading
+    // (only when the message has more than one line)
+    private fun addLines(
+        out: ArrayList<Ln>, s: String, arabic: Typeface, urdu: Typeface,
+        all: Boolean, head: Boolean
+    ) {
+        val parts = ArrayList<String>()
         for (l in s.split("\n")) {
             val t = l.trim()
-            if (t.isEmpty()) continue
-            out.add(Ln(t, if (all || hasMark(t)) arabic else urdu))
+            if (t.isNotEmpty()) parts.add(t)
+        }
+        for (i in parts.indices) {
+            val t = parts[i]
+            val k = if (head && parts.size > 1 && i == 0) 0.78f else 1f
+            out.add(Ln(t, if (all || hasMark(t)) arabic else urdu, k))
         }
     }
 
-    // middle area: ashra heading and dua on top, roza dua below
+    // middle area: ashra heading and dua on top, roza dua below.
+    // thin outline so the harakat stay separate; short lines are widened a little
     private fun drawMsg(c: Canvas, lines: ArrayList<Ln>, sf: Float) {
         if (lines.isEmpty()) return
         val l = 0.08f * sf
         val r = 0.92f * sf
-        val top = 0.345f * sf
-        val bot = 0.63f * sf
+        val top = 0.335f * sf
+        val bot = 0.64f * sf
         val w = (r - l).toInt()
         val hBox = bot - top
 
@@ -411,13 +421,18 @@ object RamStore {
             val out = ArrayList<StaticLayout>()
             for (i in lines.indices) {
                 val p = paints[i]
-                p.textSize = sz
+                p.textScaleX = 1f
+                p.textSize = sz * lines[i].k
                 val s = lines[i].s
+                val w0 = p.measureText(s)
+                if (w0 > 0f && w0 < 0.88f * w) {
+                    p.textScaleX = minOf(1.12f, 0.88f * w / w0)
+                }
                 out.add(
                     StaticLayout.Builder.obtain(s, 0, s.length, p, w)
                         .setAlignment(Layout.Alignment.ALIGN_CENTER)
                         .setIncludePad(false)
-                        .setLineSpacing(0f, 0.9f)
+                        .setLineSpacing(0f, 0.95f)
                         .build()
                 )
             }
@@ -445,12 +460,14 @@ object RamStore {
             c.save()
             c.translate(l, y)
             val p = lay.paint
+            // thin black outline
             p.style = Paint.Style.STROKE
-            p.strokeWidth = size * 0.30f
+            p.strokeWidth = p.textSize * 0.20f
             p.color = Color.BLACK
             lay.draw(c)
+            // white text, light weight so the marks stay clear
             p.style = Paint.Style.FILL_AND_STROKE
-            p.strokeWidth = size * 0.075f
+            p.strokeWidth = p.textSize * 0.035f
             p.color = Color.WHITE
             lay.draw(c)
             c.restore()
@@ -519,8 +536,8 @@ object RamStore {
             text(cv, title, c0, 0.165f * sf, 0.088f * sf, gold, af, 0.02f)
             text(cv, f12(st.atMin), c0, 0.295f * sf, 0.125f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
             val lines = ArrayList<Ln>()
-            addLines(lines, st.msgB, fontSche(ctx), nf, true)
-            addLines(lines, st.msgS, fontAmiri(ctx), nf, false)
+            addLines(lines, st.msgB, fontSche(ctx), nf, true, true)
+            addLines(lines, st.msgS, fontAmiri(ctx), nf, false, false)
             drawMsg(cv, lines, sf)
             text(cv, "باقی وقت", c0, 0.675f * sf, 0.05f * sf, gold, af, 0.02f)
         } else {
