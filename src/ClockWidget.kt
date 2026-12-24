@@ -28,7 +28,7 @@ class ClockWidget : AppWidgetProvider() {
         trySync(context)
     }
 
-    // ویجیٹ بڑا چھوٹا کرنے پر سب کچھ دوبارہ گول کے حساب سے لگے
+    // when the widget is resized, everything is placed again inside the circle
     override fun onAppWidgetOptionsChanged(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -59,7 +59,7 @@ class ClockWidget : AppWidgetProvider() {
                 val prefs = context.getSharedPreferences("rjl", Context.MODE_PRIVATE)
                 val cur = prefs.getString("mode", "analog")
                 if (cur == "digital") {
-                    // اینالاگ ← ڈیجیٹل ← رمضان ← اینالاگ
+                    // analog -> digital -> ramadan -> analog
                     prefs.edit().putString("mode", "analog").apply()
                     RamStore.startForce(context)
                 } else {
@@ -126,12 +126,12 @@ class ClockWidget : AppWidgetProvider() {
             }
         }
 
-        // اشتہار ختم ہونے کے وقت گھڑی واپس لانے کا الارم
+        // alarm to bring the clock back when an ad ends
         fun scheduleAt(context: Context, at: Long) {
             alarmAt(context, 9, at)
         }
 
-        // رمضان صفحے کی تبدیلی (شروع، ختم، واپسی) کا الارم
+        // alarm for ramadan page change (start, end, return)
         fun scheduleRamAt(context: Context, at: Long) {
             alarmAt(context, 11, at)
         }
@@ -150,7 +150,7 @@ class ClockWidget : AppWidgetProvider() {
             }
         }
 
-        // ہر 15 منٹ بعد ایڈمن کا ڈیٹا دیکھنا (بدلا ہو تو ہی ڈاؤنلوڈ)
+        // every 15 minutes check admin data (download only if changed)
         private fun trySync(context: Context) {
             val sp = context.getSharedPreferences("rjl_ads", Context.MODE_PRIVATE)
             if (System.currentTimeMillis() - sp.getLong("checked", 0L) < 15 * 60 * 1000L) return
@@ -169,7 +169,7 @@ class ClockWidget : AppWidgetProvider() {
             if (ids.isNotEmpty()) draw(context, mgr, ids)
         }
 
-        // ویجیٹ کی چوکور جگہ: [دائیں بائیں خالی، اوپر نیچے خالی، چوکور کا ضلع] پکسل میں
+        // square area of the widget: [left-right gap, top-bottom gap, side] in pixels
         private fun squareOf(context: Context, mgr: AppWidgetManager, id: Int): IntArray {
             val d = context.resources.displayMetrics.density
             val o = mgr.getAppWidgetOptions(id)
@@ -195,7 +195,7 @@ class ClockWidget : AppWidgetProvider() {
 
             val now = Calendar.getInstance()
             val ram = RamStore.state(context, now)
-            // رمضان کی کھڑکی میں اشتہار نہیں آئے گا
+            // no ads inside the ramadan window
             val adIdx = if (ram == null && !RamStore.inWindow(context, now)) AdStore.tick(context) else -1
             val bmp = if (ram == null) FaceRenderer.render(context) else null
             val adBmp = if (adIdx >= 0) AdStore.bitmap(context, adIdx) else null
@@ -214,20 +214,20 @@ class ClockWidget : AppWidgetProvider() {
                 )
 
                 if (ram != null && ramBmp != null) {
-                    val has = ram.msg.isNotEmpty()
                     views.setImageViewBitmap(R.id.ram_bg, ramBmp)
                     views.setViewVisibility(R.id.ram, View.VISIBLE)
-                    views.setViewVisibility(R.id.ram_a, if (has) View.VISIBLE else View.GONE)
-                    views.setViewVisibility(R.id.ram_b, if (has) View.GONE else View.VISIBLE)
+                    // locked: countdown always in the same place, with or without a dua
+                    views.setViewVisibility(R.id.ram_a, View.VISIBLE)
+                    views.setViewVisibility(R.id.ram_b, View.GONE)
                     val base = SystemClock.elapsedRealtime() + ram.leftMs
                     for (cid in intArrayOf(R.id.ram_chrono, R.id.ram_chrono_big)) {
                         views.setTextColor(cid, Color.rgb(255, 224, 130))
                         views.setChronometerCountDown(cid, true)
                         views.setChronometer(cid, base, null, true)
                     }
-                    // گنتی کا سائز ہمیشہ ایک: گول کے ناپ کے حساب سے
+                    // countdown size is always the same: set from the circle size
                     views.setTextViewTextSize(
-                        R.id.ram_chrono, TypedValue.COMPLEX_UNIT_PX, sq[2] * 0.125f
+                        R.id.ram_chrono, TypedValue.COMPLEX_UNIT_PX, sq[2] * 0.115f
                     )
                     views.setTextViewTextSize(
                         R.id.ram_chrono_big, TypedValue.COMPLEX_UNIT_PX, sq[2] * 0.16f
@@ -258,3 +258,5 @@ class ClockWidget : AppWidgetProvider() {
         }
     }
 }
+
+// END
