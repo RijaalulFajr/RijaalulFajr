@@ -532,19 +532,16 @@ object RamStore {
         val gold = Color.rgb(245, 211, 114)
         val cream = Color.rgb(255, 246, 209)
         val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
-        if (st.msg.isNotEmpty()) {
-            text(cv, title, c0, 0.165f * sf, 0.088f * sf, gold, af, 0.02f)
-            text(cv, f12(st.atMin), c0, 0.295f * sf, 0.125f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
-            val lines = ArrayList<Ln>()
-            addLines(lines, st.msgB, fontSche(ctx), nf, true, true)
-            addLines(lines, st.msgS, fontAmiri(ctx), nf, false, false)
-            drawMsg(cv, lines, sf)
-            text(cv, "باقی وقت", c0, 0.675f * sf, 0.05f * sf, gold, af, 0.02f)
-        } else {
-            text(cv, title, c0, 0.20f * sf, 0.105f * sf, gold, af, 0.02f)
-            text(cv, f12(st.atMin), c0, 0.355f * sf, 0.17f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
-            text(cv, "باقی وقت", c0, 0.52f * sf, 0.06f * sf, gold, af, 0.02f)
-        }
+
+        // locked layout: title, time and "baqi waqt" stay in the same place
+        // whether a dua is written or not (the middle area stays empty without a dua)
+        text(cv, title, c0, 0.165f * sf, 0.088f * sf, gold, af, 0.02f)
+        text(cv, f12(st.atMin), c0, 0.295f * sf, 0.125f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
+        val lines = ArrayList<Ln>()
+        addLines(lines, st.msgB, fontSche(ctx), nf, true, true)
+        addLines(lines, st.msgS, fontAmiri(ctx), nf, false, false)
+        drawMsg(cv, lines, sf)
+        text(cv, "باقی وقت", c0, 0.690f * sf, 0.05f * sf, gold, af, 0.02f)
         return bmp
     }
 }
