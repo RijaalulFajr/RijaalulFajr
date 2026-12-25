@@ -84,6 +84,9 @@ class ClockWidget : AppWidgetProvider() {
         const val ACTION_AD_DISMISS = "com.rijaalulfajr.app.WIDGET_AD_DISMISS"
         const val ACTION_RAM_DISMISS = "com.rijaalulfajr.app.WIDGET_RAM_DISMISS"
 
+        // how often the admin data is checked (5 minutes)
+        private const val SYNC_EVERY_MS = 5 * 60 * 1000L
+
         private fun tickIntent(context: Context): PendingIntent {
             val i = Intent(context, ClockWidget::class.java).setAction(ACTION_TICK)
             return PendingIntent.getBroadcast(
@@ -150,10 +153,10 @@ class ClockWidget : AppWidgetProvider() {
             }
         }
 
-        // every 15 minutes check admin data (download only if changed)
+        // check admin data every 5 minutes (download only if changed)
         private fun trySync(context: Context) {
             val sp = context.getSharedPreferences("rjl_ads", Context.MODE_PRIVATE)
-            if (System.currentTimeMillis() - sp.getLong("checked", 0L) < 15 * 60 * 1000L) return
+            if (System.currentTimeMillis() - sp.getLong("checked", 0L) < SYNC_EVERY_MS) return
             Thread {
                 try {
                     AdStore.sync(context.applicationContext)
@@ -221,7 +224,7 @@ class ClockWidget : AppWidgetProvider() {
                     views.setViewVisibility(R.id.ram_b, View.GONE)
                     val base = SystemClock.elapsedRealtime() + ram.leftMs
                     for (cid in intArrayOf(R.id.ram_chrono, R.id.ram_chrono_big)) {
-                        views.setTextColor(cid, Color.rgb(255, 224, 130))
+                        views.setTextColor(cid, Color.WHITE)
                         views.setChronometerCountDown(cid, true)
                         views.setChronometer(cid, base, null, true)
                     }
