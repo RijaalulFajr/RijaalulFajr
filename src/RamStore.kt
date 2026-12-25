@@ -353,8 +353,8 @@ object RamStore {
         o.typeface = face
         o.style = Paint.Style.STROKE
         o.strokeJoin = Paint.Join.ROUND
-        o.strokeWidth = size * 0.16f
-        o.color = Color.argb(215, 0, 0, 0)
+        o.strokeWidth = size * 0.18f
+        o.color = Color.argb(235, 0, 0, 0)
         c.drawText(s, cx, y, o)
 
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -399,13 +399,13 @@ object RamStore {
     }
 
     // middle area: ashra heading and dua on top, roza dua below.
-    // thin outline so the harakat stay separate; short lines are widened a little
+    // always white text with a black outline; text is kept clear of the label below
     private fun drawMsg(c: Canvas, lines: ArrayList<Ln>, sf: Float) {
         if (lines.isEmpty()) return
         val l = 0.08f * sf
         val r = 0.92f * sf
         val top = 0.335f * sf
-        val bot = 0.64f * sf
+        val bot = 0.625f * sf
         val w = (r - l).toInt()
         val hBox = bot - top
 
@@ -448,7 +448,7 @@ object RamStore {
         var size = 0.085f * sf
         val minS = 0.03f * sf
         var lays = build(size)
-        while (total(lays) > hBox && size > minS) {
+        while (total(lays) > hBox * 0.95f && size > minS) {
             size -= 0.002f * sf
             lays = build(size)
         }
@@ -460,12 +460,12 @@ object RamStore {
             c.save()
             c.translate(l, y)
             val p = lay.paint
-            // thin black outline
+            // black outline
             p.style = Paint.Style.STROKE
             p.strokeWidth = p.textSize * 0.20f
             p.color = Color.BLACK
             lay.draw(c)
-            // white text, light weight so the marks stay clear
+            // white text
             p.style = Paint.Style.FILL_AND_STROKE
             p.strokeWidth = p.textSize * 0.035f
             p.color = Color.WHITE
@@ -517,8 +517,9 @@ object RamStore {
             p.shader = null
         }
 
+        // very light dark veil (the text has its own black outline)
         p.style = Paint.Style.FILL
-        p.color = Color.argb(120, 0, 0, 0)
+        p.color = Color.argb(35, 0, 0, 0)
         cv.drawCircle(c0, c0, 0.99f * c0, p)
 
         p.style = Paint.Style.STROKE
@@ -529,19 +530,18 @@ object RamStore {
         p.color = Color.argb(70, 0, 0, 0)
         cv.drawCircle(c0, c0, 0.91f * c0, p)
 
-        val gold = Color.rgb(245, 211, 114)
-        val cream = Color.rgb(255, 246, 209)
+        // all text white (black outline is drawn behind it)
+        val white = Color.WHITE
         val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
 
-        // locked layout: title, time and "baqi waqt" stay in the same place
-        // whether a dua is written or not (the middle area stays empty without a dua)
-        text(cv, title, c0, 0.165f * sf, 0.088f * sf, gold, af, 0.02f)
-        text(cv, f12(st.atMin), c0, 0.295f * sf, 0.125f * sf, cream, Typeface.DEFAULT_BOLD, 0f)
+        // locked layout: same place with or without a dua
+        text(cv, title, c0, 0.165f * sf, 0.088f * sf, white, af, 0.02f)
+        text(cv, f12(st.atMin), c0, 0.295f * sf, 0.125f * sf, white, Typeface.DEFAULT_BOLD, 0f)
         val lines = ArrayList<Ln>()
         addLines(lines, st.msgB, fontSche(ctx), nf, true, true)
         addLines(lines, st.msgS, fontAmiri(ctx), nf, false, false)
         drawMsg(cv, lines, sf)
-        text(cv, "باقی وقت", c0, 0.690f * sf, 0.05f * sf, gold, af, 0.02f)
+        text(cv, "باقی وقت", c0, 0.690f * sf, 0.05f * sf, white, af, 0.02f)
         return bmp
     }
 }
