@@ -198,6 +198,7 @@ class ClockWidget : AppWidgetProvider() {
 
             val now = Calendar.getInstance()
             val ram = RamStore.state(context, now)
+            val cd = RamStore.countdownOn(context)
             // no ads inside the ramadan window
             val adIdx = if (ram == null && !RamStore.inWindow(context, now)) AdStore.tick(context) else -1
             val bmp = if (ram == null) FaceRenderer.render(context) else null
@@ -219,14 +220,14 @@ class ClockWidget : AppWidgetProvider() {
                 if (ram != null && ramBmp != null) {
                     views.setImageViewBitmap(R.id.ram_bg, ramBmp)
                     views.setViewVisibility(R.id.ram, View.VISIBLE)
-                    // locked: countdown always in the same place, with or without a dua
-                    views.setViewVisibility(R.id.ram_a, View.VISIBLE)
+                    // admin can switch the countdown off
+                    views.setViewVisibility(R.id.ram_a, if (cd) View.VISIBLE else View.GONE)
                     views.setViewVisibility(R.id.ram_b, View.GONE)
                     val base = SystemClock.elapsedRealtime() + ram.leftMs
                     for (cid in intArrayOf(R.id.ram_chrono, R.id.ram_chrono_big)) {
                         views.setTextColor(cid, Color.WHITE)
                         views.setChronometerCountDown(cid, true)
-                        views.setChronometer(cid, base, null, true)
+                        views.setChronometer(cid, base, null, cd)
                     }
                     // countdown size is always the same: set from the circle size
                     views.setTextViewTextSize(
