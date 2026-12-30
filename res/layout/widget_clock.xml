@@ -88,7 +88,7 @@
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="0.715" />
+                    android:layout_weight="0.735" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -127,7 +127,7 @@
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="0.125" />
+                    android:layout_weight="0.105" />
             </LinearLayout>
 
             <LinearLayout
