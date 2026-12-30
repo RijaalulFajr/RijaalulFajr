@@ -333,7 +333,7 @@ object RamStore {
     // black outline, then white text; thick makes the letters heavier
     private fun paintLine(c: Canvas, s: String, x: Float, y: Float, p: TextPaint, thick: Float) {
         p.style = Paint.Style.STROKE
-        p.strokeWidth = p.textSize * 0.20f
+        p.strokeWidth = p.textSize * (thick + 0.17f)
         p.color = Color.BLACK
         c.drawText(s, x, y, p)
         p.style = Paint.Style.FILL_AND_STROKE
@@ -389,9 +389,9 @@ object RamStore {
     // every dua stays on ONE line: first pressed a little in width, then made smaller
     private fun drawMsg(c: Canvas, lines: ArrayList<Ln>, sf: Float) {
         if (lines.isEmpty()) return
-        val top = 0.345f * sf
-        val bot = 0.645f * sf
-        val maxW = 0.82f * sf
+        val top = 0.33f * sf
+        val bot = 0.675f * sf
+        val maxW = 0.855f * sf
 
         val paints = ArrayList<TextPaint>()
         val boxes = ArrayList<Rect>()
@@ -403,10 +403,10 @@ object RamStore {
             total = 0f
             for (ln in lines) {
                 val p = newPaint(ln.face)
-                p.textSize = (if (ln.ar) 0.092f else 0.08f) * sf * shrink
+                p.textSize = (if (ln.ar) 0.096f else 0.08f) * sf * shrink
                 val w = p.measureText(ln.s)
                 if (w > maxW) {
-                    val squeeze = maxOf(0.78f, maxW / w)
+                    val squeeze = maxOf(0.75f, maxW / w)
                     p.textScaleX = squeeze
                     if (w * squeeze > maxW) p.textSize = p.textSize * maxW / (w * squeeze)
                 }
@@ -422,11 +422,11 @@ object RamStore {
         }
 
         val gap = if (lines.size > 1) {
-            minOf(0.05f * sf, (bot - top - total) / (lines.size - 1))
+            minOf(0.045f * sf, (bot - top - total) / (lines.size - 1))
         } else 0f
         var y = top
         for (i in lines.indices) {
-            val thick = if (lines[i].ar) 0.05f else 0.055f
+            val thick = if (lines[i].ar) 0.07f else 0.055f
             paintLine(c, lines[i].s, sf / 2f, y - boxes[i].top, paints[i], thick)
             y += boxes[i].height() + gap
         }
@@ -553,13 +553,13 @@ object RamStore {
         val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
         val af = fontAslam(ctx)
 
-        boxText(cv, title, c0, 0.15f * sf, 0.44f * sf, 0.11f * sf, af, 0.02f)
-        boxText(cv, f12(st.atMin), c0, 0.265f * sf, 0.40f * sf, 0.092f * sf, Typeface.DEFAULT_BOLD, 0f)
+        boxText(cv, title, c0, 0.155f * sf, 0.40f * sf, 0.082f * sf, af, 0.02f)
+        boxText(cv, f12(st.atMin), c0, 0.26f * sf, 0.40f * sf, 0.088f * sf, Typeface.DEFAULT_BOLD, 0f)
         val lines = ArrayList<Ln>()
         addLines(lines, st.msgB, fontSche(ctx), nf)
         addLines(lines, st.msgS, fontSche(ctx), nf)
         drawMsg(cv, lines, sf)
-        boxText(cv, "باقی وقت", c0, 0.71f * sf, 0.40f * sf, 0.08f * sf, af, 0.02f)
+        boxText(cv, "باقی وقت", c0, 0.73f * sf, 0.30f * sf, 0.06f * sf, af, 0.02f)
         return bmp
     }
 }
