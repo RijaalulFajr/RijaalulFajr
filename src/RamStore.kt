@@ -18,6 +18,8 @@ import org.json.JSONArray
 import java.io.File
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 object RamStore {
 
@@ -46,14 +48,15 @@ object RamStore {
     private const val LAST_HOLD_MS = 2000L
 
     private var nast: Typeface? = null
-    private var aslam: Typeface? = null
-    private var amiri: Typeface? = null
     private var sche: Typeface? = null
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
 
     // admin on/off switch for ramadan page
     private fun on(ctx: Context): Boolean = sp(ctx).getBoolean("ramOn", true)
+
+    // admin on/off switch for countdown
+    fun countdownOn(ctx: Context): Boolean = sp(ctx).getBoolean("ramCd", true)
 
     private fun load(ctx: Context, id: Int): Typeface {
         return try {
@@ -67,20 +70,6 @@ object RamStore {
         nast?.let { return it }
         val t = load(ctx, R.font.nastaleeq)
         nast = t
-        return t
-    }
-
-    private fun fontAslam(ctx: Context): Typeface {
-        aslam?.let { return it }
-        val t = load(ctx, R.font.aslam)
-        aslam = t
-        return t
-    }
-
-    private fun fontAmiri(ctx: Context): Typeface {
-        amiri?.let { return it }
-        val t = load(ctx, R.font.amiri_quran)
-        amiri = t
         return t
     }
 
@@ -110,11 +99,9 @@ object RamStore {
 
     // is today inside the admin ramadan dates
     private fun inRange(ctx: Context, now: Calendar): Boolean {
+        if (sp(ctx).getBoolean("ramDaily", false)) return true
         return try {
-            val ymd = String.format(
-                Locale.US, "%04d-%02d-%02d",
-                now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH)
-            )
+            val ymd = ymdOf(now)
             val arr = JSONArray(sp(ctx).getString("ramDays", "[]"))
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
@@ -371,20 +358,21 @@ object RamStore {
         c.drawText(s, cx, y, p)
     }
 
-    // line has arabic marks (harakat)?
-    private fun hasMark(s: String): Boolean {
+    // arabic (with harakat) or urdu? same test as the app
+    private fun isArabic(s: String): Boolean {
+        var h = 0
+        var l = 0
         for (ch in s) {
             val c = ch.code
-            if ((c in 0x064B..0x0652) || c == 0x0670 || (c in 0x06D6..0x06ED)) return true
+            if (c in 0x064B..0x0652 || c == 0x0670) h++
+            if (c in 0x0621..0x064A || c in 0x0671..0x06D3) l++
         }
-        return false
+        return h >= 4 && h > l * 0.3
     }
 
-    // all = true: every line in arabic font. head = true: first line is a small heading
-    // (only when the message has more than one line)
+    // head = true: first line is a small heading (only when more than one line)
     private fun addLines(
-        out: ArrayList<Ln>, s: String, arabic: Typeface, urdu: Typeface,
-        all: Boolean, head: Boolean
+        out: ArrayList<Ln>, s: String, arabic: Typeface, urdu: Typeface, head: Boolean
     ) {
         val parts = ArrayList<String>()
         for (l in s.split("\n")) {
@@ -394,12 +382,11 @@ object RamStore {
         for (i in parts.indices) {
             val t = parts[i]
             val k = if (head && parts.size > 1 && i == 0) 0.78f else 1f
-            out.add(Ln(t, if (all || hasMark(t)) arabic else urdu, k))
+            out.add(Ln(t, if (isArabic(t)) arabic else urdu, k))
         }
     }
 
-    // middle area: ashra heading and dua on top, roza dua below.
-    // always white text with a black outline; text is kept clear of the label below
+    // countdown on: ashra dua on top, roza dua below, clear of the label
     private fun drawMsg(c: Canvas, lines: ArrayList<Ln>, sf: Float) {
         if (lines.isEmpty()) return
         val l = 0.08f * sf
@@ -446,7 +433,7 @@ object RamStore {
         }
 
         var size = 0.085f * sf
-        val minS = 0.03f * sf
+        val minS = 0.018f * sf
         var lays = build(size)
         while (total(lays) > hBox * 0.95f && size > minS) {
             size -= 0.002f * sf
@@ -460,12 +447,10 @@ object RamStore {
             c.save()
             c.translate(l, y)
             val p = lay.paint
-            // black outline
             p.style = Paint.Style.STROKE
             p.strokeWidth = p.textSize * 0.20f
             p.color = Color.BLACK
             lay.draw(c)
-            // white text
             p.style = Paint.Style.FILL_AND_STROKE
             p.strokeWidth = p.textSize * 0.035f
             p.color = Color.WHITE
@@ -474,6 +459,75 @@ object RamStore {
             y += lay.height
         }
         c.restore()
+    }
+
+    // countdown off: ashra dua fills the circle, inside the border
+    private fun drawRound(c: Canvas, msg: String, sf: Float, arabic: Typeface, urdu: Typeface) {
+        val paras = ArrayList<Pair<List<String>, Typeface>>()
+        for (line in msg.split("\n")) {
+            val words = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (words.isNotEmpty()) paras.add(Pair(words, if (isArabic(line)) arabic else urdu))
+        }
+        if (paras.isEmpty()) return
+
+        val wide = 0.9f * sf
+        val c0 = sf / 2f
+        val r = 0.86f * c0
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        p.textAlign = Paint.Align.CENTER
+        p.strokeJoin = Paint.Join.ROUND
+
+        var s = wide * 0.2f
+        while (s >= wide * 0.015f) {
+            val lh = s * 2.1f
+            val max = (2f * r * 0.94f / lh).toInt()
+            for (n in 1..max) {
+                val out = ArrayList<Pair<String, Typeface>>()
+                var pi = 0
+                var wi = 0
+                for (i in 0 until n) {
+                    val y = abs((i - (n - 1) / 2f) * lh) + lh * 0.4f
+                    val wd = if (y < r) 2f * sqrt(r * r - y * y) * 0.94f else 0f
+                    var t = ""
+                    var face = urdu
+                    if (pi < paras.size) {
+                        val words = paras[pi].first
+                        face = paras[pi].second
+                        p.typeface = face
+                        p.textSize = s
+                        while (wi < words.size) {
+                            val q = if (t.isEmpty()) words[wi] else t + " " + words[wi]
+                            if (p.measureText(q) > wd) break
+                            t = q
+                            wi++
+                        }
+                        if (wi >= words.size) {
+                            pi++
+                            wi = 0
+                        }
+                    }
+                    out.add(Pair(t, face))
+                }
+                if (pi >= paras.size) {
+                    for (i in out.indices) {
+                        p.typeface = out[i].second
+                        p.textSize = s
+                        val fm = p.fontMetrics
+                        val y = c0 + (i - (n - 1) / 2f) * lh - (fm.ascent + fm.descent) / 2f
+                        p.style = Paint.Style.STROKE
+                        p.strokeWidth = s * 0.20f
+                        p.color = Color.BLACK
+                        c.drawText(out[i].first, c0, y, p)
+                        p.style = Paint.Style.FILL_AND_STROKE
+                        p.strokeWidth = s * 0.035f
+                        p.color = Color.WHITE
+                        c.drawText(out[i].first, c0, y, p)
+                    }
+                    return
+                }
+            }
+            s -= wide * 0.003f
+        }
     }
 
     // round image of the ramadan page (widget draws the countdown on top)
@@ -485,7 +539,6 @@ object RamStore {
         val cv = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val nf = font(ctx)
-        val af = fontAslam(ctx)
 
         var drawn = false
         val f = File(File(ctx.filesDir, "ram"), if (st.type == 's') "s.jpg" else "i.jpg")
@@ -530,18 +583,22 @@ object RamStore {
         p.color = Color.argb(70, 0, 0, 0)
         cv.drawCircle(c0, c0, 0.91f * c0, p)
 
-        // all text white (black outline is drawn behind it)
+        if (!countdownOn(ctx)) {
+            drawRound(cv, st.msgB, sf, fontSche(ctx), nf)
+            return bmp
+        }
+
         val white = Color.WHITE
         val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
 
         // locked layout: same place with or without a dua
-        text(cv, title, c0, 0.165f * sf, 0.088f * sf, white, af, 0.02f)
+        text(cv, title, c0, 0.165f * sf, 0.088f * sf, white, nf, 0.02f)
         text(cv, f12(st.atMin), c0, 0.295f * sf, 0.125f * sf, white, Typeface.DEFAULT_BOLD, 0f)
         val lines = ArrayList<Ln>()
-        addLines(lines, st.msgB, fontSche(ctx), nf, true, true)
-        addLines(lines, st.msgS, fontAmiri(ctx), nf, false, false)
+        addLines(lines, st.msgB, fontSche(ctx), nf, true)
+        addLines(lines, st.msgS, fontSche(ctx), nf, false)
         drawMsg(cv, lines, sf)
-        text(cv, "باقی وقت", c0, 0.690f * sf, 0.05f * sf, white, af, 0.02f)
+        text(cv, "باقی وقت", c0, 0.690f * sf, 0.05f * sf, white, nf, 0.02f)
         return bmp
     }
 }
