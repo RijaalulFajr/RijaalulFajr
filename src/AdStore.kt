@@ -36,7 +36,7 @@ object AdStore {
     private const val MAX_CHUNKS = 80
     private const val P = "rjl_ads"
     private const val CH = "rjl_notice"
-    private const val SCHEMA = 3
+    private const val SCHEMA = 4
 
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
@@ -85,10 +85,23 @@ object AdStore {
         }
     }
 
+    // picture from data: text or from a web link
+    private fun imageBytes(s: String): ByteArray? {
+        return try {
+            when {
+                s.startsWith("data:") ->
+                    Base64.decode(s.substring(s.indexOf(',') + 1), Base64.DEFAULT)
+                s.startsWith("http") -> httpGet(s)
+                else -> null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun saveRam(src: String, out: File) {
         try {
-            if (!src.startsWith("data:")) return
-            val bytes = Base64.decode(src.substring(src.indexOf(',') + 1), Base64.DEFAULT)
+            val bytes = imageBytes(src) ?: return
             var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
             val sc = 720f / maxOf(bmp.width, bmp.height)
             if (sc < 1f) {
@@ -162,7 +175,12 @@ object AdStore {
 
     // save ad images to files, returns (list, interval seconds)
     private fun buildAds(ctx: Context, src: JSONObject): Pair<JSONArray, Int> {
-        val pl = src.optJSONArray("playlist") ?: JSONArray()
+        // admin "all ads" switch off: empty list
+        val pl = if (src.optBoolean("adsOn", true)) {
+            src.optJSONArray("playlist") ?: JSONArray()
+        } else {
+            JSONArray()
+        }
         val dir = File(ctx.filesDir, "ads")
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }
@@ -171,14 +189,7 @@ object AdStore {
         for (i in 0 until pl.length()) {
             val item = pl.getJSONObject(i)
             if (item.optString("type") != "image") continue
-            val s = item.optString("src")
-            val bytes: ByteArray? = when {
-                s.startsWith("data:") ->
-                    Base64.decode(s.substring(s.indexOf(',') + 1), Base64.DEFAULT)
-                s.startsWith("http") -> httpGet(s)
-                else -> null
-            }
-            if (bytes == null) continue
+            val bytes = imageBytes(item.optString("src")) ?: continue
             var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
             val sc = 720f / maxOf(bmp.width, bmp.height)
             if (sc < 1f) {
@@ -215,6 +226,9 @@ object AdStore {
             ed.putString("ramMsgs", (o.optJSONArray("ramMsgs") ?: JSONArray()).toString())
         }
         if (o.has("ramOn")) ed.putBoolean("ramOn", o.optBoolean("ramOn", true))
+        // countdown on/off and daily switch
+        if (o.has("ramCd")) ed.putBoolean("ramCd", o.optBoolean("ramCd", true))
+        if (o.has("ramDaily")) ed.putBoolean("ramDaily", o.optBoolean("ramDaily", false))
 
         if (o.has("noticeId")) {
             val nid = o.optInt("noticeId", 0)
@@ -227,7 +241,7 @@ object AdStore {
         }
     }
 
-    // fetch admin data: clock + clockads + clockcfg (same as website)
+    // fetch admin data: clock + clockads + clockcfg + clockram (same as website)
     fun sync(ctx: Context) {
         val sp = prefs(ctx)
         sp.edit().putLong("checked", System.currentTimeMillis()).apply()
@@ -237,12 +251,14 @@ object AdStore {
             val c = verOf(fields, "clock") ?: return
             val a = verOf(fields, "clockads")
             val g = verOf(fields, "clockcfg")
+            val r = verOf(fields, "clockram")
 
             val schemaOk = sp.getInt("schema", 0) == SCHEMA
             val needClock = !schemaOk || c[0] != sp.getLong("v", 0L)
             val needAds = a != null && (!schemaOk || a[0] != sp.getLong("va", 0L))
             val needCfg = g != null && (!schemaOk || g[0] != sp.getLong("vc", 0L))
-            if (!needClock && !needAds && !needCfg) return
+            val needRam = r != null && (!schemaOk || r[0] != sp.getLong("vr", 0L))
+            if (!needClock && !needAds && !needCfg && !needRam) return
 
             val first = sp.getLong("v", 0L) == 0L && sp.getLong("vc", 0L) == 0L
 
@@ -252,16 +268,20 @@ object AdStore {
                 if (needAds && a != null) (fetchSection("clockads", a[0], a[1].toInt()) ?: return) else null
             val rootG: JSONObject? =
                 if (needCfg && g != null) (fetchSection("clockcfg", g[0], g[1].toInt()) ?: return) else null
+            val rootR: JSONObject? =
+                if (needRam && r != null) (fetchSection("clockram", r[0], r[1].toInt()) ?: return) else null
 
             val adSrc: JSONObject? = if (a != null) rootA else rootC
             val built = if (adSrc != null) buildAds(ctx, adSrc) else null
 
-            if (rootC != null) {
+            // sehri / iftar pictures are published separately ("clockram")
+            val imgSrc: JSONObject? = if (r != null) rootR else rootC
+            if (imgSrc != null) {
                 val rdir = File(ctx.filesDir, "ram")
                 rdir.mkdirs()
                 rdir.listFiles()?.forEach { it.delete() }
-                saveRam(rootC.optString("ramadanSehri", ""), File(rdir, "s.jpg"))
-                saveRam(rootC.optString("ramadanIftar", ""), File(rdir, "i.jpg"))
+                saveRam(imgSrc.optString("ramadanSehri", ""), File(rdir, "s.jpg"))
+                saveRam(imgSrc.optString("ramadanIftar", ""), File(rdir, "i.jpg"))
             }
 
             val ed = sp.edit()
@@ -269,6 +289,7 @@ object AdStore {
             if (rootC != null) ed.putLong("v", c[0])
             if (rootA != null && a != null) ed.putLong("va", a[0])
             if (rootG != null && g != null) ed.putLong("vc", g[0])
+            if (rootR != null && r != null) ed.putLong("vr", r[0])
 
             if (built != null) {
                 ed.putString("meta", built.first.toString())
