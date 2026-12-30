@@ -11,8 +11,6 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.text.Layout
-import android.text.StaticLayout
 import android.text.TextPaint
 import org.json.JSONArray
 import java.io.File
@@ -37,7 +35,7 @@ object RamStore {
 
     private class Win(val type: Char, val startSec: Int, val endSec: Int)
 
-    private class Ln(val s: String, val face: Typeface, val k: Float)
+    private class Ln(val s: String, val face: Typeface, val ar: Boolean)
 
     private const val P = "rjl_ads"
     private const val HOLD_MS = 15000L
@@ -370,95 +368,57 @@ object RamStore {
         return h >= 4 && h > l * 0.3
     }
 
-    // head = true: first line is a small heading (only when more than one line)
-    private fun addLines(
-        out: ArrayList<Ln>, s: String, arabic: Typeface, urdu: Typeface, head: Boolean
-    ) {
-        val parts = ArrayList<String>()
+    private fun addLines(out: ArrayList<Ln>, s: String, arabic: Typeface, urdu: Typeface) {
         for (l in s.split("\n")) {
             val t = l.trim()
-            if (t.isNotEmpty()) parts.add(t)
-        }
-        for (i in parts.indices) {
-            val t = parts[i]
-            val k = if (head && parts.size > 1 && i == 0) 0.78f else 1f
-            out.add(Ln(t, if (isArabic(t)) arabic else urdu, k))
+            if (t.isEmpty()) continue
+            val ar = isArabic(t)
+            out.add(Ln(t, if (ar) arabic else urdu, ar))
         }
     }
 
-    // countdown on: ashra dua on top, roza dua below, clear of the label
+    // countdown on: every line stays on ONE line; a long line gets a smaller font
     private fun drawMsg(c: Canvas, lines: ArrayList<Ln>, sf: Float) {
         if (lines.isEmpty()) return
-        val l = 0.08f * sf
-        val r = 0.92f * sf
-        val top = 0.335f * sf
-        val bot = 0.625f * sf
-        val w = (r - l).toInt()
-        val hBox = bot - top
+        val top = 0.35f * sf
+        val bot = 0.67f * sf
+        val maxW = 0.80f * sf
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        p.textAlign = Paint.Align.CENTER
+        p.strokeJoin = Paint.Join.ROUND
 
-        val paints = ArrayList<TextPaint>()
-        for (ln in lines) {
-            val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
-            p.typeface = ln.face
-            p.strokeJoin = Paint.Join.ROUND
-            paints.add(p)
+        val sizes = FloatArray(lines.size)
+        var total = 0f
+        for (i in lines.indices) {
+            var s = (if (lines[i].ar) 0.072f else 0.07f) * sf
+            p.typeface = lines[i].face
+            p.textSize = s
+            val w = p.measureText(lines[i].s)
+            if (w > maxW) s *= maxW / w
+            sizes[i] = s
+            total += s * (if (lines[i].ar) 1.55f else 1.7f)
         }
+        val k = minOf(1f, (bot - top) / total)
+        var y = top + maxOf(0f, (bot - top - total * k) / 2f)
 
-        fun build(sz: Float): ArrayList<StaticLayout> {
-            val out = ArrayList<StaticLayout>()
-            for (i in lines.indices) {
-                val p = paints[i]
-                p.textScaleX = 1f
-                p.textSize = sz * lines[i].k
-                val s = lines[i].s
-                val w0 = p.measureText(s)
-                if (w0 > 0f && w0 < 0.88f * w) {
-                    p.textScaleX = minOf(1.12f, 0.88f * w / w0)
-                }
-                out.add(
-                    StaticLayout.Builder.obtain(s, 0, s.length, p, w)
-                        .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                        .setIncludePad(false)
-                        .setLineSpacing(0f, 0.95f)
-                        .build()
-                )
-            }
-            return out
-        }
-
-        fun total(ls: ArrayList<StaticLayout>): Int {
-            var t = 0
-            for (x in ls) t += x.height
-            return t
-        }
-
-        var size = 0.085f * sf
-        val minS = 0.018f * sf
-        var lays = build(size)
-        while (total(lays) > hBox * 0.95f && size > minS) {
-            size -= 0.002f * sf
-            lays = build(size)
-        }
-
-        c.save()
-        c.clipRect(l - 8f, top - 8f, r + 8f, bot + 8f)
-        var y = top + maxOf(0f, hBox - total(lays))
-        for (lay in lays) {
-            c.save()
-            c.translate(l, y)
-            val p = lay.paint
+        for (i in lines.indices) {
+            val s = sizes[i] * k
+            val h = s * (if (lines[i].ar) 1.55f else 1.7f)
+            p.typeface = lines[i].face
+            p.textSize = s
+            val fm = p.fontMetrics
+            val base = y + h / 2f - (fm.ascent + fm.descent) / 2f
             p.style = Paint.Style.STROKE
-            p.strokeWidth = p.textSize * 0.20f
+            p.strokeWidth = s * 0.20f
             p.color = Color.BLACK
-            lay.draw(c)
+            c.drawText(lines[i].s, sf / 2f, base, p)
             p.style = Paint.Style.FILL_AND_STROKE
-            p.strokeWidth = p.textSize * 0.035f
+            // urdu is thicker so that it can be read
+            p.strokeWidth = s * (if (lines[i].ar) 0.035f else 0.055f)
             p.color = Color.WHITE
-            lay.draw(c)
-            c.restore()
-            y += lay.height
+            c.drawText(lines[i].s, sf / 2f, base, p)
+            y += h
         }
-        c.restore()
     }
 
     // countdown off: ashra dua fills the circle, inside the border
@@ -519,7 +479,7 @@ object RamStore {
                         p.color = Color.BLACK
                         c.drawText(out[i].first, c0, y, p)
                         p.style = Paint.Style.FILL_AND_STROKE
-                        p.strokeWidth = s * 0.035f
+                        p.strokeWidth = s * 0.045f
                         p.color = Color.WHITE
                         c.drawText(out[i].first, c0, y, p)
                     }
@@ -591,14 +551,14 @@ object RamStore {
         val white = Color.WHITE
         val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
 
-        // locked layout: same place with or without a dua
-        text(cv, title, c0, 0.165f * sf, 0.088f * sf, white, nf, 0.02f)
-        text(cv, f12(st.atMin), c0, 0.295f * sf, 0.125f * sf, white, Typeface.DEFAULT_BOLD, 0f)
+        // title close to time, label close to countdown
+        text(cv, title, c0, 0.19f * sf, 0.088f * sf, white, nf, 0.03f)
+        text(cv, f12(st.atMin), c0, 0.29f * sf, 0.125f * sf, white, Typeface.DEFAULT_BOLD, 0f)
         val lines = ArrayList<Ln>()
-        addLines(lines, st.msgB, fontSche(ctx), nf, true)
-        addLines(lines, st.msgS, fontSche(ctx), nf, false)
+        addLines(lines, st.msgB, fontSche(ctx), nf)
+        addLines(lines, st.msgS, fontSche(ctx), nf)
         drawMsg(cv, lines, sf)
-        text(cv, "باقی وقت", c0, 0.690f * sf, 0.05f * sf, white, nf, 0.02f)
+        text(cv, "باقی وقت", c0, 0.718f * sf, 0.055f * sf, white, nf, 0.04f)
         return bmp
     }
 }
