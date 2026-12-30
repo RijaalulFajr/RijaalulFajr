@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -47,6 +48,7 @@ object RamStore {
 
     private var nast: Typeface? = null
     private var sche: Typeface? = null
+    private var aslam: Typeface? = null
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
 
@@ -75,6 +77,13 @@ object RamStore {
         sche?.let { return it }
         val t = load(ctx, R.font.scheherazade)
         sche = t
+        return t
+    }
+
+    private fun fontAslam(ctx: Context): Typeface {
+        aslam?.let { return it }
+        val t = load(ctx, R.font.aslam)
+        aslam = t
         return t
     }
 
@@ -321,39 +330,39 @@ object RamStore {
         }
     }
 
-    // title, time, label: black outline first, then colored text
-    private fun text(
-        c: Canvas, s: String, cx: Float, cy: Float, size: Float,
-        color: Int, face: Typeface, thick: Float
-    ) {
-        val fm0 = Paint()
-        fm0.textSize = size
-        fm0.typeface = face
-        val fm = fm0.fontMetrics
-        val y = cy - (fm.ascent + fm.descent) / 2f
+    // black outline, then white text; thick makes the letters heavier
+    private fun paintLine(c: Canvas, s: String, x: Float, y: Float, p: TextPaint, thick: Float) {
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = p.textSize * 0.20f
+        p.color = Color.BLACK
+        c.drawText(s, x, y, p)
+        p.style = Paint.Style.FILL_AND_STROKE
+        p.strokeWidth = p.textSize * thick
+        p.color = Color.WHITE
+        c.drawText(s, x, y, p)
+    }
 
-        val o = TextPaint(Paint.ANTI_ALIAS_FLAG)
-        o.textSize = size
-        o.textAlign = Paint.Align.CENTER
-        o.typeface = face
-        o.style = Paint.Style.STROKE
-        o.strokeJoin = Paint.Join.ROUND
-        o.strokeWidth = size * 0.18f
-        o.color = Color.argb(235, 0, 0, 0)
-        c.drawText(s, cx, y, o)
-
+    private fun newPaint(face: Typeface): TextPaint {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
-        p.textSize = size
-        p.color = color
-        p.textAlign = Paint.Align.CENTER
         p.typeface = face
-        if (thick > 0f) {
-            p.style = Paint.Style.FILL_AND_STROKE
-            p.strokeWidth = size * thick
-            p.strokeJoin = Paint.Join.ROUND
-        }
-        p.setShadowLayer(size * 0.18f, 0f, size * 0.06f, Color.argb(235, 0, 0, 0))
-        c.drawText(s, cx, y, p)
+        p.textAlign = Paint.Align.CENTER
+        p.strokeJoin = Paint.Join.ROUND
+        return p
+    }
+
+    // title, time, label: fitted into a box and centered by the real letter shapes
+    private fun boxText(
+        c: Canvas, s: String, cx: Float, cy: Float, maxW: Float, maxH: Float,
+        face: Typeface, thick: Float
+    ) {
+        val p = newPaint(face)
+        val b = Rect()
+        p.textSize = 200f
+        p.getTextBounds(s, 0, s.length, b)
+        if (b.width() <= 0 || b.height() <= 0) return
+        p.textSize = 200f * minOf(maxW / b.width(), maxH / b.height())
+        p.getTextBounds(s, 0, s.length, b)
+        paintLine(c, s, cx, cy - (b.top + b.bottom) / 2f, p, thick)
     }
 
     // arabic (with harakat) or urdu? same test as the app
@@ -377,47 +386,49 @@ object RamStore {
         }
     }
 
-    // countdown on: every line stays on ONE line; a long line gets a smaller font
+    // every dua stays on ONE line: first pressed a little in width, then made smaller
     private fun drawMsg(c: Canvas, lines: ArrayList<Ln>, sf: Float) {
         if (lines.isEmpty()) return
-        val top = 0.35f * sf
-        val bot = 0.67f * sf
-        val maxW = 0.80f * sf
-        val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
-        p.textAlign = Paint.Align.CENTER
-        p.strokeJoin = Paint.Join.ROUND
+        val top = 0.345f * sf
+        val bot = 0.645f * sf
+        val maxW = 0.82f * sf
 
-        val sizes = FloatArray(lines.size)
-        var total = 0f
-        for (i in lines.indices) {
-            var s = (if (lines[i].ar) 0.072f else 0.07f) * sf
-            p.typeface = lines[i].face
-            p.textSize = s
-            val w = p.measureText(lines[i].s)
-            if (w > maxW) s *= maxW / w
-            sizes[i] = s
-            total += s * (if (lines[i].ar) 1.55f else 1.7f)
+        val paints = ArrayList<TextPaint>()
+        val boxes = ArrayList<Rect>()
+        var shrink = 1f
+        var total: Float
+        while (true) {
+            paints.clear()
+            boxes.clear()
+            total = 0f
+            for (ln in lines) {
+                val p = newPaint(ln.face)
+                p.textSize = (if (ln.ar) 0.092f else 0.08f) * sf * shrink
+                val w = p.measureText(ln.s)
+                if (w > maxW) {
+                    val squeeze = maxOf(0.78f, maxW / w)
+                    p.textScaleX = squeeze
+                    if (w * squeeze > maxW) p.textSize = p.textSize * maxW / (w * squeeze)
+                }
+                val b = Rect()
+                p.getTextBounds(ln.s, 0, ln.s.length, b)
+                paints.add(p)
+                boxes.add(b)
+                total += b.height()
+            }
+            val need = total + (lines.size - 1) * 0.022f * sf
+            if (need <= bot - top || shrink < 0.4f) break
+            shrink -= 0.04f
         }
-        val k = minOf(1f, (bot - top) / total)
-        var y = top + maxOf(0f, (bot - top - total * k) / 2f)
 
+        val gap = if (lines.size > 1) {
+            minOf(0.05f * sf, (bot - top - total) / (lines.size - 1))
+        } else 0f
+        var y = top
         for (i in lines.indices) {
-            val s = sizes[i] * k
-            val h = s * (if (lines[i].ar) 1.55f else 1.7f)
-            p.typeface = lines[i].face
-            p.textSize = s
-            val fm = p.fontMetrics
-            val base = y + h / 2f - (fm.ascent + fm.descent) / 2f
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = s * 0.20f
-            p.color = Color.BLACK
-            c.drawText(lines[i].s, sf / 2f, base, p)
-            p.style = Paint.Style.FILL_AND_STROKE
-            // urdu is thicker so that it can be read
-            p.strokeWidth = s * (if (lines[i].ar) 0.035f else 0.055f)
-            p.color = Color.WHITE
-            c.drawText(lines[i].s, sf / 2f, base, p)
-            y += h
+            val thick = if (lines[i].ar) 0.05f else 0.055f
+            paintLine(c, lines[i].s, sf / 2f, y - boxes[i].top, paints[i], thick)
+            y += boxes[i].height() + gap
         }
     }
 
@@ -433,9 +444,7 @@ object RamStore {
         val wide = 0.9f * sf
         val c0 = sf / 2f
         val r = 0.86f * c0
-        val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
-        p.textAlign = Paint.Align.CENTER
-        p.strokeJoin = Paint.Join.ROUND
+        val p = newPaint(urdu)
 
         var s = wide * 0.2f
         while (s >= wide * 0.015f) {
@@ -474,14 +483,7 @@ object RamStore {
                         p.textSize = s
                         val fm = p.fontMetrics
                         val y = c0 + (i - (n - 1) / 2f) * lh - (fm.ascent + fm.descent) / 2f
-                        p.style = Paint.Style.STROKE
-                        p.strokeWidth = s * 0.20f
-                        p.color = Color.BLACK
-                        c.drawText(out[i].first, c0, y, p)
-                        p.style = Paint.Style.FILL_AND_STROKE
-                        p.strokeWidth = s * 0.045f
-                        p.color = Color.WHITE
-                        c.drawText(out[i].first, c0, y, p)
+                        paintLine(c, out[i].first, c0, y, p, 0.045f)
                     }
                     return
                 }
@@ -548,17 +550,16 @@ object RamStore {
             return bmp
         }
 
-        val white = Color.WHITE
         val title = if (st.type == 's') "انتہائے سحر" else "وقت افطار"
+        val af = fontAslam(ctx)
 
-        // title close to time, label close to countdown
-        text(cv, title, c0, 0.19f * sf, 0.088f * sf, white, nf, 0.03f)
-        text(cv, f12(st.atMin), c0, 0.29f * sf, 0.125f * sf, white, Typeface.DEFAULT_BOLD, 0f)
+        boxText(cv, title, c0, 0.15f * sf, 0.44f * sf, 0.11f * sf, af, 0.02f)
+        boxText(cv, f12(st.atMin), c0, 0.265f * sf, 0.40f * sf, 0.092f * sf, Typeface.DEFAULT_BOLD, 0f)
         val lines = ArrayList<Ln>()
         addLines(lines, st.msgB, fontSche(ctx), nf)
         addLines(lines, st.msgS, fontSche(ctx), nf)
         drawMsg(cv, lines, sf)
-        text(cv, "باقی وقت", c0, 0.718f * sf, 0.055f * sf, white, nf, 0.04f)
+        boxText(cv, "باقی وقت", c0, 0.71f * sf, 0.40f * sf, 0.08f * sf, af, 0.02f)
         return bmp
     }
 }
