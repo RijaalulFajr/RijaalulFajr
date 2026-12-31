@@ -36,7 +36,7 @@ object AdStore {
     private const val MAX_CHUNKS = 80
     private const val P = "rjl_ads"
     private const val CH = "rjl_notice"
-    private const val SCHEMA = 4
+    private const val SCHEMA = 5
 
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
@@ -225,7 +225,16 @@ object AdStore {
         if (o.has("ramMsgs")) {
             ed.putString("ramMsgs", (o.optJSONArray("ramMsgs") ?: JSONArray()).toString())
         }
-        if (o.has("ramOn")) ed.putBoolean("ramOn", o.optBoolean("ramOn", true))
+        // main ramadan switch AND the card switch of this widget ("all")
+        if (o.has("ramOn") || o.has("ws") || o.has("widgetSehri")) {
+            val ws = o.optJSONObject("ws")
+            val card = if (ws != null && ws.has("all")) {
+                ws.optBoolean("all", true)
+            } else {
+                o.optBoolean("widgetSehri", true)
+            }
+            ed.putBoolean("ramOn", o.optBoolean("ramOn", true) && card)
+        }
         // countdown on/off and daily switch
         if (o.has("ramCd")) ed.putBoolean("ramCd", o.optBoolean("ramCd", true))
         if (o.has("ramDaily")) ed.putBoolean("ramDaily", o.optBoolean("ramDaily", false))
