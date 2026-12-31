@@ -42,9 +42,9 @@ object RamStore {
     private const val HOLD_MS = 15000L
     private const val FORCE_MS = 30000L
 
-    // last 5 minutes: page stays on, touch shows clock for 2 seconds only
+    // last 5 minutes: page stays on, touch shows clock for 10 seconds only
     private const val LAST_SEC = 300
-    private const val LAST_HOLD_MS = 2000L
+    private const val LAST_HOLD_MS = 10000L
 
     private var nast: Typeface? = null
     private var sche: Typeface? = null
